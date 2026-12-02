@@ -70,7 +70,6 @@ afterEach(() => {
 
 afterAll(() => Promise.all([google.close(), github.close()]));
 
-// Better Auth calls the real provider hosts. Each one maps to its emulator path.
 function emulatorUrl(url: string): string {
   const routes: Array<[string, string]> = [
     ["https://accounts.google.com/o/oauth2/v2/auth", `${google.url}/o/oauth2/v2/auth`],
@@ -127,12 +126,10 @@ function cookieHeader(response: Response): string {
     .join("; ");
 }
 
-// Starts a sign-in at Triad, picks the seeded user on the emulator's sign-in
-// page, and returns to Triad's callback with the code the emulator issued.
 async function signIn(
   provider: "google" | "github",
-  action: string,
-  fields: Record<string, string>,
+  consentPath: string,
+  consentFields: Record<string, string>,
 ) {
   const { binding, database } = await createTestDatabase();
   const env = createEnv({ DB: binding });
@@ -149,11 +146,11 @@ async function signIn(
   const { url } = await start.json<{ url: string }>();
   const authorization = new URL(emulatorUrl(url));
   const page = await realFetch(authorization);
-  const consent = await realFetch(new URL(action, authorization), {
+  const consent = await realFetch(new URL(consentPath, authorization), {
     method: "POST",
     body: new URLSearchParams({
       ...Object.fromEntries(authorization.searchParams),
-      ...fields,
+      ...consentFields,
     }),
     redirect: "manual",
   });
@@ -270,11 +267,12 @@ describe("social sign-in against emulated providers", () => {
     expect(JSON.stringify(users)).not.toContain("octocat");
     await expect(
       openProfileEncryptedData(env.ENCRYPTION_SECRETS, accountSub, String(users[0]?.encryptedData)),
-    ).resolves.toMatchObject({
+    ).resolves.toEqual({
       profileEmail: "octocat@example.com",
       profileEmailVerified: false,
       profileHandle: "octocat",
       profileDisplayName: "The Octocat",
+      profileAvatar: `${github.url}/avatars/u/octocat`,
     });
     await expect(session.json()).resolves.toMatchObject({
       user: { id: accountSub, provider: "github" },
