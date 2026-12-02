@@ -37,7 +37,7 @@ const MATCH_FIELDS = [
 
 /** Upstream failure reasons that say "not here", so the next upstream can still take the payment. */
 const TRY_NEXT_REASON =
-  /unsupported|not_supported|not_managed|fee_payer_mismatch|free_tier|exhausted|unavailable|rate_limit|not_configured|unauthori[sz]ed/i;
+  /unsupported|not_supported|not_managed|fee_payer_mismatch|free_tier|exhausted|unavailable|rate_limit|not_configured|unauthori[sz]ed|invalid resource/i;
 const TRY_NEXT_STATUS = new Set([401, 403, 404, 408, 429]);
 const TOP_UP_URL = /https:\/\/merchant\.payai\.network\/top-up[^\s"'\\]*/;
 
@@ -423,6 +423,14 @@ function buyerMessage(
     return undefined;
   }
 
+  if (attempts.at(-1)?.reason === "resource_not_registered") {
+    return {
+      message:
+        "The seller's URL is not registered with Sluzen. The seller must register it, or you can pay on another network.",
+      reason: "resource_not_registered",
+    };
+  }
+
   if (attempts.some((attempt) => /free_tier|exhausted/i.test(attempt.reason ?? ""))) {
     return {
       message:
@@ -516,7 +524,11 @@ async function forwardToCandidates(
     }
 
     // PayAI documents the code, not the body shape, so the router looks for it anywhere in the text.
-    const reason = text.includes("free_tier_exhausted") ? "free_tier_exhausted" : reasonOf(body);
+    const payaiReason = text.includes("free_tier_exhausted") ? "free_tier_exhausted" : undefined;
+    const sluzenReason = text.includes("Resource not registered")
+      ? "resource_not_registered"
+      : undefined;
+    const reason = payaiReason ?? sluzenReason ?? reasonOf(body);
 
     attempts.push({ reason, status: response.status, upstream: upstream.name });
     ambiguousSettle ||= endpoint === "settle" && response.status >= 500;
