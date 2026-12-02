@@ -16,12 +16,14 @@ import {
   ROUTER_PREFERENCE_HEADER,
   routerPreferenceHeaders,
   SLUZEN_FACILITATOR_URL,
+  SLUZEN_TESTNET_FACILITATOR_URL,
   SOLANA_MAINNET,
   WORLD_CHAIN_SEPOLIA,
   type X402RouterPreference,
   type X402SupportedKind,
   X402_ORG_FACILITATOR_URL,
   XRPL_MAINNET,
+  XRPL_TESTNET,
 } from "../src/index";
 import { createPayAIAuthHeaders } from "../src/payai";
 
@@ -298,6 +300,38 @@ test("keeps the live kinds of an upstream that also lists a kind with no x402 ve
   const body = await bodyOf(await router.fetch(new Request("https://router.example/supported")));
 
   expect(body.kinds).toEqual([exactXrp]);
+});
+
+test("tries Sluzen first on XRP Ledger Testnet, then x402.org when Sluzen refuses the seller", async () => {
+  const { fetch, forwarded } = facilitators(
+    {
+      [SLUZEN_TESTNET_FACILITATOR_URL]: [exact(XRPL_TESTNET)],
+      [X402_ORG_FACILITATOR_URL]: [exact(XRPL_TESTNET)],
+    },
+    { [SLUZEN_TESTNET_FACILITATOR_URL]: { body: { error: "Invalid resource" }, status: 400 } },
+  );
+  const router = createX402Router({ fetch });
+  const response = await router.fetch(paymentRequest(XRPL_TESTNET, { endpoint: "settle" }));
+
+  expect(await bodyOf(response)).toMatchObject({ success: true });
+  expect(forwarded()).toEqual([SLUZEN_TESTNET_FACILITATOR_URL, X402_ORG_FACILITATOR_URL]);
+});
+
+test("tells the buyer when the seller's URL is not registered with Sluzen", async () => {
+  const { fetch } = facilitators(
+    { [SLUZEN_FACILITATOR_URL]: [exact(XRPL_MAINNET)] },
+    {
+      [SLUZEN_FACILITATOR_URL]: {
+        body: { error: "Not Found", message: "Resource not registered" },
+        status: 404,
+      },
+    },
+  );
+  const router = createX402Router({ fetch });
+  const body = await bodyOf(await router.fetch(paymentRequest(XRPL_MAINNET)));
+
+  expect(body).toMatchObject({ invalidReason: "resource_not_registered", isValid: false });
+  expect(body.invalidMessage).toContain("not registered with Sluzen");
 });
 
 const solanaFeePayers = {
