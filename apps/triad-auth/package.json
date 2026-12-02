@@ -45,6 +45,7 @@
     "@types/node": "catalog:types",
     "cf": "catalog:",
     "drizzle-kit": "catalog:",
+    "emulate": "catalog:",
     "miniflare": "catalog:",
     "typescript": "catalog:types"
   },
