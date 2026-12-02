@@ -101,6 +101,9 @@ catalogs:
     effect:
       specifier: ^4.0.0
       version: 4.0.0
+    emulate:
+      specifier: 0.14.0
+      version: 0.14.0
     erc721a:
       specifier: 4.3.0
       version: 4.3.0
@@ -369,6 +372,9 @@ importers:
       drizzle-kit:
         specifier: 'catalog:'
         version: 0.31.11
+      emulate:
+        specifier: 'catalog:'
+        version: 0.14.0
       miniflare:
         specifier: 5.20261127.1-beta
         version: 5.20261127.1-beta(@types/node@24.19.0)
@@ -5580,6 +5586,10 @@ packages:
   empathic@2.1.0:
     resolution: {integrity: sha512-AnfC1ATldl49/cvZdLPDjBfrRNwbDO05aibiOtzQu3qtlbJtomNLhF30HEtn/7iBz50dlMECqATo3fG0LrdEgw==}
     engines: {node: '>=14'}
+
+  emulate@0.14.0:
+    resolution: {integrity: sha512-mlM/PJ34ynD2OTGVBvy+8/F7gEDwkHWmpqLG/JetaDmaqifkHtCw2VMmXTKBy6Zwa5yvCziLvyyvmAoVeuPZoA==}
+    hasBin: true
 
   encodeurl@2.0.3:
     resolution: {integrity: sha512-mIteYONiEfc4xWf2F1WXovh1c8npzS00vNeiUPdwFF+QlVJni+gNvpQltLMQhob8rew/bWWc/bGTuUr0EUGt0w==}
@@ -12802,6 +12812,12 @@ snapshots:
   emoji-regex@10.6.0: {}
 
   empathic@2.1.0: {}
+
+  emulate@0.14.0:
+    dependencies:
+      commander: 14.0.2
+      picocolors: 1.1.1
+      yaml: 2.9.1
 
   encodeurl@2.0.3: {}
 
