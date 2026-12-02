@@ -6,52 +6,20 @@ const TITLE = "Calldata Ethscriptions API";
 const SOURCE_URL =
   "https://github.com/tunnckoCoreHQ/monarch/tree/master/apps/ethscriptions-api-proxy";
 
-const networks = {
-  mainnet: withRoutes(createApp()),
-  sepolia: withRoutes(createApp(), "https://sepolia-api-v2.ethscriptions.com", {
-    title: `${TITLE} (Sepolia)`,
-  }),
-};
-
-type Network = keyof typeof networks;
-
-// The sepolia-api host and the /sepolia prefix serve Sepolia; everything else is mainnet.
-function resolveNetwork(url: URL): { network: Network; pathname: string } {
-  const sepolia = stripPrefix(url.pathname, "/sepolia");
-  if (url.hostname === "sepolia-api.calldata.space" || sepolia !== undefined) {
-    return { network: "sepolia", pathname: sepolia ?? url.pathname };
-  }
-
-  return { network: "mainnet", pathname: stripPrefix(url.pathname, "/mainnet") ?? url.pathname };
-}
-
-function stripPrefix(pathname: string, prefix: string): string | undefined {
-  if (pathname === prefix) {
-    return "/";
-  }
-  if (pathname.startsWith(`${prefix}/`)) {
-    return pathname.slice(prefix.length);
-  }
-
-  return undefined;
-}
+const app = withRoutes(createApp());
 
 async function handle(request: Request, env: Env): Promise<Response> {
-  const url = new URL(request.url);
-  if (url.pathname === "/llms.txt") {
+  if (new URL(request.url).pathname === "/llms.txt") {
     return llmsTxt(request, env);
   }
 
-  const { network, pathname } = resolveNetwork(url);
-  url.pathname = pathname;
-
-  return networks[network].fetch(new Request(url, request), env);
+  return app.fetch(request, env);
 }
 
 async function llmsTxt(request: Request, env: Env): Promise<Response> {
   // A GET, because a forwarded HEAD request gets /endpoints without a body.
   const endpoints = new Request(new URL("/endpoints", request.url));
-  const response = await networks.mainnet.fetch(endpoints, env);
+  const response = await app.fetch(endpoints, env);
   // SAFETY: the server's /endpoints route always answers with this JSON object.
   const data: { endpoints?: string[] } = await response.json();
 
@@ -63,12 +31,9 @@ async function llmsTxt(request: Request, env: Env): Promise<Response> {
     `Source: ${SOURCE_URL}`,
     `Build: ${env.COMMIT_SHA}`,
     "",
-    "## Base URLs",
+    "## Base URL",
     "",
-    "- Mainnet: https://api.calldata.space",
-    "- Mainnet alias: https://api.calldata.space/mainnet",
-    "- Sepolia: https://api.calldata.space/sepolia",
-    "- Sepolia alias: https://sepolia-api.calldata.space",
+    "- Mainnet: https://ethscriptions.wgw.lol",
     "",
     "## Endpoint index",
     "",

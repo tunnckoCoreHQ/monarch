@@ -5,6 +5,7 @@ export default defineConfig({
     name: "zagora-docs",
     compatibilityDate: "2026-10-01",
     entrypoint: "src/index.ts",
+    domains: ["zagora.wgw.lol"],
     workersDev: true,
     previewUrls: false,
     assets: {

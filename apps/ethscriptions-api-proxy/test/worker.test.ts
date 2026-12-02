@@ -6,7 +6,6 @@ const env = { COMMIT_SHA: "abc123" };
 
 const upstreams: Record<string, string> = {
   "api.ethscriptions.com": "0xmainnet",
-  "sepolia-api-v2.ethscriptions.com": "0xsepolia",
 };
 
 let upstreamCalls: string[] = [];
@@ -73,26 +72,16 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("routing", () => {
-  it.each([
-    ["https://api.calldata.space/ethscriptions", "0xmainnet"],
-    ["https://api.calldata.space/mainnet/ethscriptions", "0xmainnet"],
-    ["https://api.calldata.space/sepolia/ethscriptions", "0xsepolia"],
-    ["https://sepolia-api.calldata.space/ethscriptions", "0xsepolia"],
-  ])("%s serves %s", async (url, hash) => {
-    expect(await firstHash(url)).toBe(hash);
+  it("serves mainnet", async () => {
+    expect(await firstHash("https://ethscriptions.wgw.lol/ethscriptions")).toBe("0xmainnet");
   });
 
-  it.each([
-    ["https://api.calldata.space/", "Calldata Ethscriptions API"],
-    ["https://api.calldata.space/mainnet", "Calldata Ethscriptions API"],
-    ["https://api.calldata.space/sepolia", "Calldata Ethscriptions API (Sepolia)"],
-    ["https://sepolia-api.calldata.space/", "Calldata Ethscriptions API (Sepolia)"],
-  ])("%s has the title and heading %s", async (url, expected) => {
-    expect(await heading(url)).toBe(expected);
+  it("has the title and heading", async () => {
+    expect(await heading("https://ethscriptions.wgw.lol/")).toBe("Calldata Ethscriptions API");
   });
 
   it("answers HEAD /llms.txt with headers and no body", async () => {
-    const response = await request("https://api.calldata.space/llms.txt", "HEAD");
+    const response = await request("https://ethscriptions.wgw.lol/llms.txt", "HEAD");
 
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toBe("text/plain; charset=utf-8");
@@ -100,8 +89,8 @@ describe("routing", () => {
   });
 
   it("shows the deployed commit", async () => {
-    const home = await (await request("https://api.calldata.space/")).text();
-    const llms = await (await request("https://api.calldata.space/llms.txt")).text();
+    const home = await (await request("https://ethscriptions.wgw.lol/")).text();
+    const llms = await (await request("https://ethscriptions.wgw.lol/llms.txt")).text();
 
     expect(home).toContain("Build: <a");
     expect(home).toContain(">abc123</a>");
@@ -114,22 +103,17 @@ describe("routing", () => {
 
 describe("cache", () => {
   it("serves a repeated GET from the cache", async () => {
-    await firstHash("https://api.calldata.space/ethscriptions");
-    await firstHash("https://api.calldata.space/ethscriptions");
+    await firstHash("https://ethscriptions.wgw.lol/ethscriptions");
+    await firstHash("https://ethscriptions.wgw.lol/ethscriptions");
 
     expect(upstreamCalls).toEqual(["api.ethscriptions.com"]);
-  });
-
-  it("keeps mainnet and Sepolia apart", async () => {
-    expect(await firstHash("https://api.calldata.space/ethscriptions")).toBe("0xmainnet");
-    expect(await firstHash("https://api.calldata.space/sepolia/ethscriptions")).toBe("0xsepolia");
   });
 
   it("never caches a 404", async () => {
     // An empty upstream list is a 404 from the server.
     upstreamEmpty = true;
-    const first = await request("https://api.calldata.space/ethscriptions");
-    const second = await request("https://api.calldata.space/ethscriptions");
+    const first = await request("https://ethscriptions.wgw.lol/ethscriptions");
+    const second = await request("https://ethscriptions.wgw.lol/ethscriptions");
 
     expect(first.status).toBe(404);
     expect(second.status).toBe(404);

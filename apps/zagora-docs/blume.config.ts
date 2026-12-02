@@ -90,6 +90,6 @@ export default defineConfig({
   },
   deployment: cloudflare({
     output: "static",
-    site: "https://zagora-docs.equator-owl-studio.workers.dev",
+    site: "https://zagora.wgw.lol",
   }),
 });

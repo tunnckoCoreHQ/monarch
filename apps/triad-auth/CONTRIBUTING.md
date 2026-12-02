@@ -6,7 +6,7 @@ Triad is a Better Auth OAuth/OIDC server on Cloudflare Workers, D1, and Astro. T
 
 | Mode | Worker | D1 | Origin | Deployed by |
 | --- | --- | --- | --- | --- |
-| `nightly` | `triad-auth-nightly` | `triad-auth-nightly` | `https://triad-auth-nightly.wgw.lol` | `deploy-nightly`, after every `master` push that touches the app |
+| `nightly` | `triad-auth-nightly` | `triad-auth-nightly` | `https://nightly.triad-auth.wgw.lol` | `deploy-nightly`, after every `master` push that touches the app |
 | `production` | `triad-auth` | `triad-auth` | `https://triad-auth.wgw.lol` | `deploy-prod`, started by hand |
 
 `master` is the default branch. Every pull request targets it. Nothing deploys from a pull request or from any other branch.
@@ -41,7 +41,7 @@ Fill `.env` with local values. `AUTH_ORIGIN` must match the local URL, or every 
 
 ## Releasing to production
 
-Confirm nightly is healthy at `https://triad-auth-nightly.wgw.lol`, then:
+Confirm nightly is healthy at `https://nightly.triad-auth.wgw.lol`, then:
 
 ```sh
 pnpm run promote

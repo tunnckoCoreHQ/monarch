@@ -1,15 +1,11 @@
-import { bindings, defineConfig, triggers } from "cf/config";
+import { bindings, defineConfig } from "cf/config";
 
 export default defineConfig({
   worker: {
     name: "ethscriptions-api-proxy",
     compatibilityDate: "2026-08-24",
     entrypoint: "src/index.ts",
-    // Zone routes: the cf config has no custom domains, so each host has a proxied DNS record.
-    triggers: [
-      triggers.fetch({ pattern: "api.calldata.space/*", zone: "calldata.space" }),
-      triggers.fetch({ pattern: "sepolia-api.calldata.space/*", zone: "calldata.space" }),
-    ],
+    domains: ["ethscriptions.wgw.lol"],
     workersDev: false,
     previewUrls: false,
     env: {
