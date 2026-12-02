@@ -114,19 +114,17 @@ describe("Better Auth schema tooling", () => {
   });
 
   it.each([
-    ["production", "triad-auth", productionDatabaseId],
-    ["development", "triad-auth", productionDatabaseId],
-    ["nightly", "triad-auth-nightly", nightlyDatabaseId],
-  ])("configures the Worker and D1 database for mode %s", async (mode, name, databaseId) => {
+    ["production", "triad-auth", "triad-auth.wgw.lol", productionDatabaseId],
+    ["development", "triad-auth", "triad-auth.wgw.lol", productionDatabaseId],
+    ["nightly", "triad-auth-nightly", "nightly.triad-auth.wgw.lol", nightlyDatabaseId],
+  ])("configures the Worker and D1 database for mode %s", async (mode, name, host, databaseId) => {
     const worker = await workerConfig(mode);
 
     expect(worker?.name).toBe(name);
     expect(worker?.entrypoint).toBe("src/index.ts");
     expect(worker?.workersDev).toBe(false);
-    expect(worker?.triggers).toEqual([
-      { type: "fetch", pattern: `${name}.wgw.lol/*`, zone: "wgw.lol" },
-    ]);
-    expect(worker?.env?.AUTH_ORIGIN).toMatchObject({ value: `https://${name}.wgw.lol` });
+    expect(worker?.domains).toEqual([host]);
+    expect(worker?.env?.AUTH_ORIGIN).toMatchObject({ value: `https://${host}` });
     expect(worker?.env?.DB).toMatchObject({ name, id: databaseId });
   });
 

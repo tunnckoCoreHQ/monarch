@@ -1,4 +1,4 @@
-import { bindings, defineConfig, triggers } from "cf/config";
+import { bindings, defineConfig } from "cf/config";
 
 // One Worker per mode. The default (production) build targets `triad-auth`; `deploy:nightly` passes
 // `--mode nightly` to target `triad-auth-nightly`. Each Worker has its own D1
@@ -17,7 +17,7 @@ export const workers = {
 
 export default defineConfig(({ mode }) => {
   const target = mode === "nightly" ? workers.nightly : workers.production;
-  const host = `${target.name}.wgw.lol`;
+  const host = mode === "nightly" ? "nightly.triad-auth.wgw.lol" : "triad-auth.wgw.lol";
 
   return {
     worker: {
@@ -25,8 +25,7 @@ export default defineConfig(({ mode }) => {
       compatibilityDate: "2026-07-09",
       compatibilityFlags: ["nodejs_compat", "global_fetch_strictly_public"],
       entrypoint: "src/index.ts",
-      // A zone route, not a custom domain: wgw.lol hosts many subdomains on routes.
-      triggers: [triggers.fetch({ pattern: `${host}/*`, zone: "wgw.lol" })],
+      domains: [host],
       workersDev: false,
       previewUrls: false,
       // `astro build` prerenders every page; the Worker serves the auth API and the built assets.

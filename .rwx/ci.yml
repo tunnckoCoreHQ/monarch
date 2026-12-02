@@ -393,15 +393,14 @@ tasks:
       CLOUDFLARE_ACCOUNT_ID: ${{ vaults.monarch_master.secrets.CLOUDFLARE_ACCOUNT_ID }}
       CLOUDFLARE_API_TOKEN: ${{ vaults.monarch_master.secrets.CLOUDFLARE_API_TOKEN }}
     # A master push deploys the apps it changed; the dispatch deploys one app, or every app.
-    # badges.wgw.lol is skipped: the app is going away. --continue lets the other apps deploy when
-    # one fails.
+    # --continue lets the other apps deploy when one fails.
     run: |
       if [ -n "$APP" ]; then
         scope=(--filter="$APP")
       elif [ "$JOB" = deploy-nightly ]; then
-        scope=(--filter='!badges.wgw.lol')
+        scope=()
       else
-        scope=(--affected --filter='!badges.wgw.lol')
+        scope=(--affected)
       fi
       pnpm exec turbo run deploy:nightly "${scope[@]}" --continue
 

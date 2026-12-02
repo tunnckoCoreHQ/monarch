@@ -1,12 +1,11 @@
-import { bindings, defineConfig, triggers } from "cf/config";
+import { bindings, defineConfig } from "cf/config";
 
 export default defineConfig({
   worker: {
     name: "vlt-npm-wgw-lol",
     compatibilityDate: "2026-08-24",
     entrypoint: "src/index.ts",
-    // A zone route, not a custom domain: wgw.lol hosts many subdomains on routes.
-    triggers: [triggers.fetch({ pattern: "npm.wgw.lol/*", zone: "wgw.lol" })],
+    domains: ["npm.wgw.lol"],
     workersDev: false,
     previewUrls: false,
     env: {
