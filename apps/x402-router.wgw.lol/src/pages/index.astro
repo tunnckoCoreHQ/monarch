@@ -26,20 +26,6 @@ type Part = string | { text: string; tone: Tone; href?: string };
 // Supporting lines mix prose with code.
 type Note = string | { code: string };
 
-const heroNote: Note[] = [
-  "Set this URL as the ",
-  { code: "url" },
-  " in ",
-  { code: "HTTPFacilitatorClient" },
-  ". The middleware calls ",
-  { code: "/supported" },
-  ", ",
-  { code: "/verify" },
-  " and ",
-  { code: "/settle" },
-  " there, like any other facilitator.",
-];
-
 const installNote: Note[] = [
   "The ",
   { code: "@tunnckocore" },
@@ -360,7 +346,7 @@ const router = createX402Router();
             <span class="rise block" style="--i:1"><span class="bg-gradient-to-b from-primary to-secondary bg-clip-text text-transparent">x402 payment.</span></span>
           </h1>
           <p
-            class="rise mt-8 max-w-5xl text-lg leading-relaxed text-secondary md:text-xl"
+            class="rise mt-8 max-w-5xl text-pretty text-lg leading-relaxed text-secondary md:text-xl"
             style="--i:2"
           >
             One facilitator URL -{" "}
@@ -373,7 +359,7 @@ const router = createX402Router();
             >
               {host}
               <span class="text-secondary"><CopyIcons /></span>
-            </button>. The router sends each payment to <a
+            </button>. It covers 15 networks, from Ethereum Mainnet and other EVMs to Solana and XRP. The router picks <a
               href="https://primev.xyz"
               class="text-primev underline decoration-line underline-offset-4 hover:decoration-current"
               >PrimeV</a
@@ -397,18 +383,7 @@ const router = createX402Router();
               href="https://x402.org"
               class="text-x402 underline decoration-line underline-offset-4 hover:decoration-current"
               >x402.org</a
-            > by network.{
-              " "
-            }
-            {
-              heroNote.map((note) =>
-                typeof note === "string" ? (
-                  note
-                ) : (
-                  <code class="mono text-[0.9em] text-primary">{note.code}</code>
-                ),
-              )
-            }
+            > for each payment.
           </p>
           <div class="rise mt-10 flex max-w-full flex-wrap items-center gap-3" style="--i:3">
             <div
