@@ -59,14 +59,14 @@ catalogs:
     oxfmt: 0.71.0
     tsrs: 7.1.0-beta.tsrs5
     ultracite: 7.12.2
-    vitest: 5.0.3
-    "@vitest/coverage-v8": 5.0.3
+    vitest: 5.1.2
+    "@vitest/coverage-v8": 5.1.2
     turbo: 2.11.7
     tsdown: 0.23.0
     socket: ^1.4.1
-    effect: ^4.0.0
+    effect: ^4.2.0
     "@effect/platform-node": ^4.0.0
-    "@effect/vitest": ^4.0.0
+    "@effect/vitest": ^4.2.0
     zod: ^4.6.5
     valibot: ^1.5.0
     '@standard-schema/spec': ^1.1.0
