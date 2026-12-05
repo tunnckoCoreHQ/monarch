@@ -267,7 +267,7 @@ tasks:
     run: |
       status=0
       pnpm exec turbo run test --filter='!./solidity/*' $AFFECTED -- \
-        --reporter=default --reporter=json --outputFile.json=.vitest-results.json || status=$?
+        --since-last-run --reporter=default --reporter=json --outputFile.json=.vitest-results.json || status=$?
       for file in */*/.vitest-results.json; do
         [ -e "$file" ] && cp "$file" "$RWX_TEST_RESULTS/$(dirname "$file" | tr / -).json"
       done
