@@ -194,6 +194,7 @@ describe("AgentID Identity Source", () => {
         providerId: "agentid",
         clientId: "agentid-client-id",
         clientSecret: "agentid-client-secret",
+        discoveryUrl: "https://auth.agentid.com/.well-known/openid-configuration",
         scopes: ["openid", "email", "profile", "owner_profile", "owner_email"],
       },
     ]);

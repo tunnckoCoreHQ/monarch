@@ -342,6 +342,8 @@ export function createIdentityConfiguration(env: TriadEnv) {
   } satisfies BetterAuthOptions;
 }
 
+// AgentID is not a built-in Better Auth provider. Generic OAuth registers it
+// as a social provider, so it uses `/sign-in/social` and `/callback/agentid`.
 export function createAgentIdAuthentication(env: TriadEnv) {
   const clientId = env.AGENTID_CLIENT_ID?.trim();
   const clientSecret = env.AGENTID_CLIENT_SECRET?.trim();
