@@ -61,7 +61,8 @@ export function formatSiwxMessage(message: SiwxMessage): string {
     `${message.domain} wants you to sign in with your ${CHAIN_NAMES[message.namespace]} account:`,
     message.address,
     "",
-    ...(message.statement === undefined ? [] : [message.statement, ""]),
+    ...(message.statement === undefined ? [] : [message.statement]),
+    "",
     `URI: ${message.uri}`,
     `Version: ${message.version}`,
     `Chain ID: ${message.chainId}`,
@@ -88,13 +89,13 @@ export function parseSiwxMessage(text: string): SiwxMessage | undefined {
   const fields: Partial<Record<FieldKey, string>> = {};
   let statement: string | undefined;
   let resources: string[] | undefined;
-  let index = 3;
-  if (lines[index] !== undefined && !lines[index]?.startsWith("URI: ")) {
-    statement = lines[index];
-    if (lines[index + 1] !== "") {
+  let index = 4;
+  if (lines[3] !== "") {
+    statement = lines[3];
+    if (lines[4] !== "") {
       return undefined;
     }
-    index += 2;
+    index = 5;
   }
   for (; index < lines.length; index += 1) {
     const line = lines[index] ?? "";

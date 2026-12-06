@@ -45,7 +45,7 @@ function sessionProvider(session: Awaited<ReturnType<typeof getSessionFromCtx>>)
 function validateAttachmentProvider(session: Awaited<ReturnType<typeof getSessionFromCtx>>): void {
   const provider = sessionProvider(session);
   if (isWalletProvider(provider)) {
-    rejectPasskey("Wallet Identity Sources cannot attach passkeys");
+    rejectPasskey("EVM, Solana, and Bitcoin Identity Sources cannot attach passkeys");
   }
   if (provider !== "passkey" && !isSocialProvider(provider)) {
     rejectPasskey("Triad account identity source is invalid");

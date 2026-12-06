@@ -56,7 +56,9 @@ export function createSessionClaimResolver(database: TriadDatabase) {
             ? chainId
             : undefined,
         chains: wallets.flatMap((wallet) =>
-          wallet.chainId.startsWith("eip155:") ? [Number(wallet.chainId.slice(7))] : [],
+          wallet.chainId.startsWith("eip155:")
+            ? [Number(wallet.chainId.slice("eip155:".length))]
+            : [],
         ),
       };
     },

@@ -160,7 +160,7 @@ describe("SIWX requests", () => {
 
     expect(response.status).toBe(400);
     await expect(response.json()).resolves.toMatchObject({
-      message: "Wallet Identity Sources cannot attach passkeys",
+      message: "EVM, Solana, and Bitcoin Identity Sources cannot attach passkeys",
     });
   });
 

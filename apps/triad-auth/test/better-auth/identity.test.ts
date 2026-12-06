@@ -88,6 +88,7 @@ function siwxMessage(chainName: string, address: string, chainId: string): strin
     `auth.example.com wants you to sign in with your ${chainName} account:`,
     address,
     "",
+    "",
     "URI: https://auth.example.com",
     "Version: 1",
     `Chain ID: ${chainId}`,

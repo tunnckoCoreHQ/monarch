@@ -50,10 +50,8 @@ const ADDRESSES = {
   bip122: /^[a-zA-Z0-9]{14,90}$/,
 } as const satisfies Record<ChainNamespace, RegExp>;
 
-// One account per address within a chain namespace. EVM and Bech32 addresses
-// are case-insensitive, so they key on their lowercase form.
 export function siwxAccountId(namespace: ChainNamespace, address: string): string {
-  if (namespace === "eip155" || /^(?:bc|tb|bcrt)1/i.test(address)) {
+  if (namespace === "eip155" || (namespace === "bip122" && /^(?:bc|tb|bcrt)1/i.test(address))) {
     return address.toLowerCase();
   }
 

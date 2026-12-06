@@ -191,8 +191,6 @@ function clearSessionRequestMetadata(session: Record<string, unknown>) {
   };
 }
 
-// The session records the EVM chain from the signed SIWX message, the one the
-// plugin verified. Other chain namespaces have no numeric chain ID.
 function siwxAuthenticationChainId(context: unknown): number | undefined {
   if (
     !isRecord(context) ||

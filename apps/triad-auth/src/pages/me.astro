@@ -1456,7 +1456,7 @@ export const prerender = true;
         attachPasskeyButton.textContent = "ATTACH PASSKEY";
         passkeyCopy.textContent =
           walletAccount
-            ? "A wallet Identity Source uses its external wallet and cannot attach passkeys."
+            ? "An EVM, Solana, or Bitcoin Identity Source uses its external wallet and cannot attach passkeys."
             : "Identity and Attached Passkeys can authenticate this Triad Account. Enable Wallet Capability on any Passkey that supports PRF.";
         const [accountsResponse, consentsResponse, passkeys] = await Promise.all([
           fetch("/api/auth/list-accounts", {

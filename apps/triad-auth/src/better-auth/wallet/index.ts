@@ -294,7 +294,7 @@ async function authenticatedAccountId(
 
 function walletPasskeys(user: IdentityRecord, passkeys: PasskeyRecord[]): PasskeyRecord[] {
   if (isWalletProvider(user.provider)) {
-    invalid("Wallet Identity Sources do not provide Wallet Passkeys");
+    invalid("EVM, Solana, and Bitcoin Identity Sources do not provide Wallet Passkeys");
   }
   if (user.provider !== "passkey" && !isSocialProvider(user.provider)) {
     invalid("Identity Source does not support Wallet Passkeys");

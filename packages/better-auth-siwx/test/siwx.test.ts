@@ -6,7 +6,13 @@ import { verifyMessage } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { describe, expect, it } from "vitest";
 
-import { formatSiwxMessage, parseSiwxMessage, siwx, type SiwxMessage } from "../src/index";
+import {
+  formatSiwxMessage,
+  parseSiwxMessage,
+  siwx,
+  siwxAccountId,
+  type SiwxMessage,
+} from "../src/index";
 
 const ORIGIN = "https://auth.example.com";
 const SOLANA_MAINNET = "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d";
@@ -239,5 +245,27 @@ describe("siwx", () => {
     );
 
     expect(response.status).toBe(401);
+  });
+});
+
+describe("siwx message without a statement", () => {
+  it("uses the ERC-4361 form with two blank lines", () => {
+    const fields: SiwxMessage = {
+      domain: "auth.example.com",
+      namespace: "solana",
+      address: "bc1111111111111111111111111111111",
+      uri: ORIGIN,
+      version: "1",
+      chainId: "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
+      nonce: "abcdefgh12",
+    };
+    const text = formatSiwxMessage(fields);
+
+    expect(text.split("\n").slice(1, 5)).toEqual([fields.address, "", "", `URI: ${ORIGIN}`]);
+    expect(parseSiwxMessage(text)).toEqual(fields);
+    expect(siwxAccountId("solana", fields.address)).toBe(fields.address);
+    expect(siwxAccountId("bip122", "BC1QAR0SRRR7XFKVY5L643LYDNW9RE59GTZZWF5MDQ")).toBe(
+      "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq",
+    );
   });
 });

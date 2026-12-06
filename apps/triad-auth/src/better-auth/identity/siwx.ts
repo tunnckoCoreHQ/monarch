@@ -10,7 +10,7 @@ const BITCOIN_NETWORKS = new Map<string, "mainnet" | "testnet">([
   ["bip122:000000000933ea01ad0ee984209779ba", "testnet"],
 ]);
 
-export const WALLET_PROVIDER_BY_NAMESPACE = {
+const WALLET_PROVIDER_BY_NAMESPACE = {
   eip155: "evm",
   solana: "sol",
   bip122: "btc",
@@ -54,9 +54,6 @@ export function createWalletAuthentication(env: TriadEnv) {
   });
 }
 
-export async function walletUpstreamId(
-  namespace: ChainNamespace,
-  address: string,
-): Promise<string> {
+async function walletUpstreamId(namespace: ChainNamespace, address: string): Promise<string> {
   return sha256Hex(siwxAccountId(namespace, address));
 }
