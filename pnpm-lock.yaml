@@ -38,6 +38,9 @@ catalogs:
       specifier: 2.4.1
       version: 2.4.1
   default:
+    '@agentmail/agentid-better-auth':
+      specifier: 0.1.1
+      version: 0.1.1
     '@astrojs/cloudflare':
       specifier: 15.0.0-beta.6
       version: 15.0.0-beta.6
@@ -296,6 +299,9 @@ importers:
 
   apps/triad-auth:
     dependencies:
+      '@agentmail/agentid-better-auth':
+        specifier: 'catalog:'
+        version: 0.1.1(better-auth@1.8.0-beta.11(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@cloudflare/workers-types@5.20260928.1)(bun-types@1.4.2)(kysely@0.29.6))(react-dom@19.3.1(react@19.3.0))(react@19.3.0)(vitest@5.1.2))
       '@astrojs/cloudflare':
         specifier: 'catalog:'
         version: 15.0.0-beta.6(@types/node@24.19.0)(astro@7.4.4-beta.0(@types/node@24.19.0)(@vercel/functions@3.11.3(ws@8.21.0))(aws4fetch@1.0.20)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
@@ -713,6 +719,11 @@ packages:
 
   '@adraffy/ens-normalize@1.11.1':
     resolution: {integrity: sha512-nhCBV3quEgesuf7c7KYfperqSS14T8bYuvJ8PcLJp6znkZpFc0AuW4qBtr8eKVyPPe/8RSr7sglCWPU5eaxwKQ==}
+
+  '@agentmail/agentid-better-auth@0.1.1':
+    resolution: {integrity: sha512-YCEnaZGkHOXfB0azIgQ5P/ZOQXtN9znk+IJ3EfcsuuQQidhH91zB70tvcaYJmyiJgV00qiW6l7RZo98caTpGcw==}
+    peerDependencies:
+      better-auth: '>=1.7.2 <2'
 
   '@ai-sdk/gateway@4.0.150':
     resolution: {integrity: sha512-39jDj4UIN2M5kI/wW0IVMsD1PpjmZHSMFUU/yZSQerE4mg0Oo9AKPOSwn6Vu0MJ31aK+Mi9rUiUgl88Q2lkorg==}
@@ -8081,6 +8092,11 @@ packages:
 snapshots:
 
   '@adraffy/ens-normalize@1.11.1': {}
+
+  '@agentmail/agentid-better-auth@0.1.1(better-auth@1.8.0-beta.11(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@cloudflare/workers-types@5.20260928.1)(bun-types@1.4.2)(kysely@0.29.6))(react-dom@19.3.1(react@19.3.0))(react@19.3.0)(vitest@5.1.2))':
+    dependencies:
+      better-auth: 1.8.0-beta.11(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@cloudflare/workers-types@5.20260928.1)(bun-types@1.4.2)(kysely@0.29.6))(react-dom@19.3.1(react@19.3.0))(react@19.3.0)(vitest@5.1.2)
+      jose: 6.2.12
 
   '@ai-sdk/gateway@4.0.150(zod@4.6.7)':
     dependencies:

@@ -18,6 +18,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@agentmail/agentid-better-auth": "catalog:",
     "@astrojs/cloudflare": "catalog:",
     "@better-auth/cimd": "catalog:better-auth",
     "@better-auth/oauth-provider": "catalog:better-auth",
