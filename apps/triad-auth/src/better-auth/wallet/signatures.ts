@@ -351,7 +351,7 @@ export function verifySolanaMessage(address: string, signature: string, message:
     return (
       publicKey.length === 32 &&
       signatureBytes.length === 64 &&
-      ed25519.verify(signatureBytes, textEncoder.encode(message), publicKey)
+      ed25519.verify(signatureBytes, textEncoder.encode(message), publicKey, { zip215: false })
     );
   } catch {
     return false;
@@ -417,7 +417,17 @@ export async function verifyPrfWalletSignature(
 ): Promise<boolean> {
   const profile = walletProfile(profileId);
   if (profile.chain === "bitcoin") {
-    return verifyBitcoinMessage(address, signature, message, profile.network);
+    let addressType: string;
+    try {
+      addressType = Address(bitcoinNetwork(profile.network)).decode(address).type;
+    } catch {
+      return false;
+    }
+
+    return (
+      addressType === (profile.addressType === "native-segwit" ? "wpkh" : "tr") &&
+      verifyBitcoinMessage(address, signature, message, profile.network)
+    );
   }
   if (profile.chain === "solana") {
     return verifySolanaMessage(address, signature, message);

@@ -4,7 +4,12 @@ import { base64 } from "@scure/base";
 import { CompactSize, RawWitness, Transaction, p2pkh, p2sh, p2tr, p2wpkh } from "@scure/btc-signer";
 import { describe, expect, it } from "vitest";
 
-import { verifyBitcoinMessage } from "../../src/better-auth/wallet/signatures";
+import {
+  signPrfWallet,
+  verifyBitcoinMessage,
+  verifyPrfWalletSignature,
+  verifySolanaMessage,
+} from "../../src/better-auth/wallet/signatures";
 
 type AddressType = "p2pkh" | "p2sh-p2wpkh" | "p2wpkh" | "p2tr";
 
@@ -216,5 +221,53 @@ describe("verifyBitcoinMessage", () => {
   ])("verifies the official BIP-322 full vector for %s", (address, signedMessage, signature) => {
     expect(verifyBitcoinMessage(address, signature, signedMessage, "mainnet")).toBe(true);
     expect(verifyBitcoinMessage(address, signature, `${signedMessage}!`, "mainnet")).toBe(false);
+  });
+});
+
+describe("derived wallet and Solana checks", () => {
+  it("refuses a derived Bitcoin address of another profile's type", async () => {
+    const segwit = await signPrfWallet(
+      new Uint8Array(32).fill(9),
+      "bitcoin-native-segwit-mainnet",
+      0,
+      message,
+    );
+    const taproot = await signPrfWallet(
+      new Uint8Array(32).fill(9),
+      "bitcoin-taproot-mainnet",
+      0,
+      message,
+    );
+
+    await expect(
+      verifyPrfWalletSignature(
+        "bitcoin-native-segwit-mainnet",
+        segwit.address,
+        segwit.signature,
+        message,
+      ),
+    ).resolves.toBe(true);
+    await expect(
+      verifyPrfWalletSignature(
+        "bitcoin-taproot-mainnet",
+        segwit.address,
+        segwit.signature,
+        message,
+      ),
+    ).resolves.toBe(false);
+    await expect(
+      verifyPrfWalletSignature(
+        "bitcoin-native-segwit-mainnet",
+        taproot.address,
+        taproot.signature,
+        message,
+      ),
+    ).resolves.toBe(false);
+  });
+
+  it("refuses the forgeable all-zero Solana key and signature", () => {
+    expect(verifySolanaMessage("11111111111111111111111111111111", "1".repeat(64), message)).toBe(
+      false,
+    );
   });
 });
