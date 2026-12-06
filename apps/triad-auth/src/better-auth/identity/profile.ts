@@ -436,7 +436,7 @@ async function walletClaim(database: TriadDatabase, userId: string): Promise<str
     .get();
   const address = row?.address;
 
-  return typeof address === "string" && /^0x[0-9a-fA-F]{40}$/.test(address) ? address : undefined;
+  return typeof address === "string" && address !== "" ? address : undefined;
 }
 
 async function passkeyClaims(

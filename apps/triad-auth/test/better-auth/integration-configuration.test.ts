@@ -73,7 +73,7 @@ describe("Triad Better Auth integration configuration", () => {
     expect(configuration.plugins.map((plugin) => plugin.id)).toEqual([
       "triad-public-dcr-guard",
       "device-authorization",
-      "siwe",
+      "siwx",
       "generic-oauth",
       "passkey",
       "wallet-broker",

@@ -151,7 +151,7 @@ async function resolveSessionClaims(
     return {};
   }
   if (!resolver || !sessionId || !userId) {
-    throw new Error("Ethereum chain scopes require an authentication session");
+    throw new Error("EVM chain scopes require an authentication session");
   }
 
   const resolved = await resolver.resolveAuthenticationChains(sessionId, userId);

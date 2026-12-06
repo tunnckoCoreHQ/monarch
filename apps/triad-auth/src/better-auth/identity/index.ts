@@ -26,7 +26,7 @@ export {
   sealProfileEncryptedData,
   type ProfileIdentityUser,
 } from "./profile";
-export { createEthereumAuthentication } from "./siwe";
+export { createWalletAuthentication, WALLET_PROVIDER_BY_NAMESPACE, walletUpstreamId } from "./siwx";
 export {
   createSessionClaimResolver,
   hasOtherDeviceSession,
@@ -35,7 +35,7 @@ export {
 export {
   accountSubject,
   type AuthenticationProvider,
-  ethereumUpstreamId,
+  isWalletProvider,
   isSocialProvider,
   pairwiseSubject,
   passkeyUpstreamId,
@@ -43,4 +43,6 @@ export {
   sha256Hex,
   SOCIAL_PROVIDERS,
   type SocialProvider,
+  WALLET_PROVIDERS,
+  type WalletProvider,
 } from "./subjects";

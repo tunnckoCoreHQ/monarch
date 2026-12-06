@@ -109,7 +109,9 @@ describe("demo disclosure scopes", () => {
       { id: "github", scopes: ["email", "handle", "name", "avatar"] },
       { id: "twitter", scopes: ["handle", "name", "avatar"] },
       { id: "agentid", scopes: ["email", "handle", "name", "owner_name", "owner_email"] },
-      { id: "ethereum", scopes: ["wallet", "chains", "chain_id"] },
+      { id: "evm", scopes: ["wallet", "chains", "chain_id"] },
+      { id: "sol", scopes: ["wallet"] },
+      { id: "btc", scopes: ["wallet"] },
       { id: "passkey", scopes: ["handle", "cred", "pubkey", "cosekey"] },
     ]);
   });

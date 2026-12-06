@@ -3,7 +3,15 @@ import { toHex } from "viem";
 export const SOCIAL_PROVIDERS = ["google", "github", "twitter", "agentid"] as const;
 
 export type SocialProvider = (typeof SOCIAL_PROVIDERS)[number];
-export type AuthenticationProvider = SocialProvider | "ethereum" | "passkey";
+
+export const WALLET_PROVIDERS = ["evm", "sol", "btc"] as const;
+
+export type WalletProvider = (typeof WALLET_PROVIDERS)[number];
+export type AuthenticationProvider = SocialProvider | WalletProvider | "passkey";
+
+export function isWalletProvider(value: unknown): value is WalletProvider {
+  return WALLET_PROVIDERS.some((provider) => provider === value);
+}
 
 export function isSocialProvider(value: unknown): value is SocialProvider {
   return SOCIAL_PROVIDERS.some((provider) => provider === value);
@@ -16,14 +24,6 @@ export async function sha256Hex(value: string | Uint8Array): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new Uint8Array(bytes));
 
   return toHex(new Uint8Array(digest)).slice(2);
-}
-
-export async function ethereumUpstreamId(address: string): Promise<string> {
-  if (!/^0x[0-9a-fA-F]{40}$/.test(address)) {
-    throw new Error("Invalid Ethereum address");
-  }
-
-  return sha256Hex(address.toLowerCase());
 }
 
 export async function passkeyUpstreamId(publicKey: Uint8Array): Promise<string> {

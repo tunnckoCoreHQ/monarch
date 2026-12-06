@@ -92,8 +92,8 @@ const productionDatabaseId = "40220009-d502-4afd-ab7b-54495016720f";
 const nightlyDatabaseId = "c4c8e874-a463-4c22-8389-8911627c055d";
 
 describe("Better Auth schema tooling", () => {
-  it("starts from one Drizzle migration with the full schema", () => {
-    expect(migrationFiles).toEqual(["0000_initial.sql"]);
+  it("starts from one Drizzle migration with the full schema, then the SIWX wallet table", () => {
+    expect(migrationFiles).toEqual(["0000_initial.sql", "0001_siwx_wallet_addresses.sql"]);
     expect(initialMigration).toContain("CREATE TABLE `user`");
     expect(initialMigration).toContain("`encryptedData` text");
     expect(initialMigration).toContain("`providerSub` text NOT NULL");

@@ -123,8 +123,7 @@ export const walletAddress = sqliteTable(
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     address: text("address").notNull(),
-    chainId: integer("chainId").notNull(),
-    isPrimary: integer("isPrimary", { mode: "boolean" }).default(false).notNull(),
+    chainId: text("chainId").notNull(),
     createdAt: integer("createdAt", { mode: "timestamp_ms" }).notNull(),
   },
   (table) => [index("walletAddress_userId_idx").on(table.userId)],

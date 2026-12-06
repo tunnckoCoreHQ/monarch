@@ -27,7 +27,15 @@ export interface VerifiedIdentity {
   providerSub: string;
 }
 
-export type ProviderName = "google" | "github" | "twitter" | "agentid" | "ethereum" | "passkey";
+export type ProviderName =
+  | "google"
+  | "github"
+  | "twitter"
+  | "agentid"
+  | "evm"
+  | "sol"
+  | "btc"
+  | "passkey";
 export type ProfileScope =
   | "email"
   | "handle"
@@ -118,7 +126,9 @@ export const demoProviderCapabilities: readonly ProviderCapability[] = [
   { id: "github", scopes: ["email", "handle", "name", "avatar"] },
   { id: "twitter", scopes: ["handle", "name", "avatar"] },
   { id: "agentid", scopes: ["email", "handle", "name", "owner_name", "owner_email"] },
-  { id: "ethereum", scopes: ["wallet", "chains", "chain_id"] },
+  { id: "evm", scopes: ["wallet", "chains", "chain_id"] },
+  { id: "sol", scopes: ["wallet"] },
+  { id: "btc", scopes: ["wallet"] },
   { id: "passkey", scopes: ["handle", "cred", "pubkey", "cosekey"] },
 ];
 

@@ -90,7 +90,9 @@ describe("downstream disclosure scope policy", () => {
       github: ["email", "handle", "name", "avatar"],
       twitter: ["handle", "name", "avatar"],
       agentid: ["email", "handle", "name", "owner_name", "owner_email"],
-      ethereum: ["wallet", "chains", "chain_id"],
+      evm: ["wallet", "chains", "chain_id"],
+      sol: ["wallet"],
+      btc: ["wallet"],
       passkey: ["handle", "cred", "pubkey", "cosekey"],
     });
     expect(() =>
@@ -100,8 +102,9 @@ describe("downstream disclosure scope policy", () => {
       "handle",
     );
     expect(() => validateProviderDisclosureScopes("twitter", ["openid", "email"])).toThrow("email");
+    expect(() => validateProviderDisclosureScopes("sol", ["openid", "chains"])).toThrow("chains");
     expect(() =>
-      validateProviderDisclosureScopes("ethereum", ["openid", "wallet", "chains", "chain_id"]),
+      validateProviderDisclosureScopes("evm", ["openid", "wallet", "chains", "chain_id"]),
     ).not.toThrow();
     expect(() =>
       validateProviderDisclosureScopes("passkey", [
@@ -176,7 +179,37 @@ describe("downstream disclosure scope policy", () => {
         owner_name: ["owner_profile"],
         owner_email: ["owner_email"],
       },
-      ethereum: {
+      evm: {
+        openid: [],
+        email: [],
+        handle: [],
+        name: [],
+        avatar: [],
+        wallet: [],
+        chains: [],
+        chain_id: [],
+        cred: [],
+        pubkey: [],
+        cosekey: [],
+        owner_name: [],
+        owner_email: [],
+      },
+      sol: {
+        openid: [],
+        email: [],
+        handle: [],
+        name: [],
+        avatar: [],
+        wallet: [],
+        chains: [],
+        chain_id: [],
+        cred: [],
+        pubkey: [],
+        cosekey: [],
+        owner_name: [],
+        owner_email: [],
+      },
+      btc: {
         openid: [],
         email: [],
         handle: [],

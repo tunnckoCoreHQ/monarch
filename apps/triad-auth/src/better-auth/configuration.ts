@@ -17,12 +17,13 @@ import {
   agentidOwnerDataMissing,
   createAgentIdAuthentication,
   createIdentityConfiguration,
-  createEthereumAuthentication,
   createPasskeyAuthentication,
+  createWalletAuthentication,
   createProfileClaimResolver,
   createSessionClaimResolver,
   hasOtherDeviceSession,
   isSocialProvider,
+  isWalletProvider,
   pairwiseSubject,
 } from "./identity";
 import { createD1RateLimitStorage, RATE_LIMIT_WINDOW_SECONDS } from "./rate-limit";
@@ -47,7 +48,7 @@ function validateProviderAuthorization(
   scopes: readonly string[],
 ): void {
   const provider = user.provider;
-  if (!isSocialProvider(provider) && provider !== "ethereum" && provider !== "passkey") {
+  if (!isSocialProvider(provider) && !isWalletProvider(provider) && provider !== "passkey") {
     throw new APIError("BAD_REQUEST", { message: "Identity provider is invalid" });
   }
 
@@ -89,7 +90,7 @@ export function createTriadConfiguration(env: TriadEnv) {
     ...resourceFragment.betterAuthPlugins,
     ...admissionFragment.betterAuthPlugins,
     createTriadDeviceAuthorization(),
-    createEthereumAuthentication(env),
+    createWalletAuthentication(env),
     createAgentIdAuthentication(env),
     createPasskeyAuthentication(env),
     walletBrokerPlugin,
@@ -146,8 +147,8 @@ export function createTriadConfiguration(env: TriadEnv) {
       max: 60,
       customRules: {
         "/sign-in/social": { window: RATE_LIMIT_WINDOW_SECONDS, max: 10 },
-        "/siwe/nonce": { window: RATE_LIMIT_WINDOW_SECONDS, max: 10 },
-        "/siwe/verify": { window: RATE_LIMIT_WINDOW_SECONDS, max: 10 },
+        "/siwx/nonce": { window: RATE_LIMIT_WINDOW_SECONDS, max: 10 },
+        "/siwx/verify": { window: RATE_LIMIT_WINDOW_SECONDS, max: 10 },
         "/passkey/generate-register-options": { window: RATE_LIMIT_WINDOW_SECONDS, max: 10 },
         "/passkey/verify-registration": { window: RATE_LIMIT_WINDOW_SECONDS, max: 10 },
         "/passkey/generate-authenticate-options": {

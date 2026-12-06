@@ -55,7 +55,9 @@ export function createSessionClaimResolver(database: TriadDatabase) {
           typeof chainId === "number" && Number.isSafeInteger(chainId) && chainId > 0
             ? chainId
             : undefined,
-        chains: wallets.map((wallet) => wallet.chainId),
+        chains: wallets.flatMap((wallet) =>
+          wallet.chainId.startsWith("eip155:") ? [Number(wallet.chainId.slice(7))] : [],
+        ),
       };
     },
   };

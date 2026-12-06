@@ -83,6 +83,18 @@ async function mappedProfile(mapped: Record<string, unknown>) {
   );
 }
 
+function siwxMessage(chainName: string, address: string, chainId: string): string {
+  return [
+    `auth.example.com wants you to sign in with your ${chainName} account:`,
+    address,
+    "",
+    "URI: https://auth.example.com",
+    "Version: 1",
+    `Chain ID: ${chainId}`,
+    "Nonce: abcdefgh",
+  ].join("\n");
+}
+
 describe("Triad deterministic identity", () => {
   it("derives exact domain-separated HMAC-SHA-256 subjects", async () => {
     await expect(providerSubject(IDENTIFIER_SECRET, "github", "123456")).resolves.toBe(
@@ -293,7 +305,7 @@ describe("Triad provider identity configuration", () => {
     });
   });
 
-  it("keeps the SIWE authentication chain private on the session", () => {
+  it("keeps the SIWX authentication chain private on the session", () => {
     const configuration = createIdentityConfiguration(createEnv());
 
     expect(configuration.session.additionalFields).toEqual({
@@ -435,7 +447,7 @@ describe("Triad provider identity configuration", () => {
     },
   );
 
-  it("records the chain from the signed SIWE message", async () => {
+  it("records the EVM chain from the signed SIWX message", async () => {
     const configuration = createIdentityConfiguration(createEnv());
     const session = {
       id: "session-id",
@@ -447,52 +459,29 @@ describe("Triad provider identity configuration", () => {
     };
     const createSession = (body: Record<string, unknown>) =>
       configuration.databaseHooks.session.create.before(session, {
-        path: "/siwe/verify",
+        path: "/siwx/verify",
         body,
       } as never);
-    const message = [
-      "auth.example.com wants you to sign in with your Ethereum account:",
-      "0x0000000000000000000000000000000000000001",
-      "",
-      "Chain ID: 5",
-      "",
-      "URI: https://auth.example.com",
-      "Version: 1",
-      "Chain ID: 8453",
-      "Nonce: abcdefgh",
-    ].join("\n");
+    const evmAddress = "0x0000000000000000000000000000000000000001";
 
-    await expect(createSession({ message, signature: "0x00" })).resolves.toMatchObject({
-      data: { authenticationChainId: 8453 },
-    });
-    await expect(createSession({ message: "no chain", chainId: 1 })).resolves.not.toHaveProperty(
-      "data.authenticationChainId",
-    );
-  });
-
-  it.each([
-    ["a later line that is not an integer", "Chain ID: not-a-number", 8453],
-    ["a later empty value", "Chain ID: ", undefined],
-    ["a later integer beyond the safe range", "Chain ID: 9007199254740993", undefined],
-  ])("reads the chain like the Better Auth parser with %s", async (_case, trailing, expected) => {
-    const configuration = createIdentityConfiguration(createEnv());
-    const session = {
-      id: "session-id",
-      userId: "acc_subject",
-      token: "session-token",
-      expiresAt: new Date("2030-01-01T00:00:00Z"),
-      createdAt: new Date("2026-01-01T00:00:00Z"),
-      updatedAt: new Date("2026-01-01T00:00:00Z"),
-    };
-    const message = ["Chain ID: 8453", trailing].join("\n");
-
-    const result = await configuration.databaseHooks.session.create.before(session, {
-      path: "/siwe/verify",
-      body: { message, signature: "0x00" },
-    } as never);
-
-    expect(Reflect.get(Reflect.get(result ?? {}, "data") ?? {}, "authenticationChainId")).toBe(
-      expected,
-    );
+    await expect(
+      createSession({ message: siwxMessage("Ethereum", evmAddress, "8453"), signature: "0x00" }),
+    ).resolves.toMatchObject({ data: { authenticationChainId: 8453 } });
+    for (const body of [
+      { message: siwxMessage("Ethereum", evmAddress, "9007199254740993") },
+      { message: `${siwxMessage("Ethereum", evmAddress, "8453")}\nChain ID: 1` },
+      {
+        message: siwxMessage(
+          "Solana",
+          "11111111111111111111111111111111",
+          "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
+        ),
+      },
+      { message: "no chain", chainId: 1 },
+    ]) {
+      await expect(createSession({ signature: "0x00", ...body })).resolves.not.toHaveProperty(
+        "data.authenticationChainId",
+      );
+    }
   });
 });

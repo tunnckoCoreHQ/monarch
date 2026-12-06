@@ -338,6 +338,9 @@ importers:
       '@simplewebauthn/server':
         specifier: ^14.0.1
         version: 14.0.3
+      '@tunnckocore/better-auth-siwx':
+        specifier: workspace:*
+        version: link:../../packages/better-auth-siwx
       astro:
         specifier: 'catalog:'
         version: 7.4.4-beta.0(@types/node@24.19.0)(@vercel/functions@3.11.3(ws@8.21.0))(aws4fetch@1.0.20)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)

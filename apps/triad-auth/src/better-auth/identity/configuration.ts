@@ -1,3 +1,4 @@
+import { parseSiwxMessage } from "@tunnckocore/better-auth-siwx";
 import type { Account, BetterAuthOptions, HookEndpointContext } from "better-auth";
 import { createAuthMiddleware } from "better-auth/api";
 import { genericOAuth, type GenericOAuthUserInfo } from "better-auth/plugins";
@@ -18,7 +19,6 @@ import {
 import {
   accountSubject,
   type AuthenticationProvider,
-  ethereumUpstreamId,
   type SocialProvider,
   providerSubject,
 } from "./subjects";
@@ -26,7 +26,6 @@ import {
 const ACCOUNT_SUB_PATTERN = /^acc_[0-9a-f]{64}$/;
 const OIDC_SUB_PATTERN = /^[\x21-\x7e]{1,255}$/;
 const DECIMAL_ID_PATTERN = /^[1-9][0-9]*$/;
-const SIWE_CHAIN_ID_FIELD = "Chain ID: ";
 const AGENTID_ISSUER = "https://auth.agentid.com";
 const AGENTID_DISCOVERY_URL = `${AGENTID_ISSUER}/.well-known/openid-configuration`;
 const AGENTID_OWNER_SCOPES = ["owner_name", "owner_email"] as const;
@@ -36,7 +35,9 @@ const IDENTITY_PROVIDERS: AuthenticationProvider[] = [
   "github",
   "twitter",
   "agentid",
-  "ethereum",
+  "evm",
+  "sol",
+  "btc",
   "passkey",
 ];
 
@@ -155,32 +156,6 @@ function sanitizedUserData(user: Record<string, unknown>): Record<string, unknow
   };
 }
 
-async function identityUserData(
-  secret: string,
-  user: Record<string, unknown>,
-): Promise<Record<string, unknown>> {
-  if ("provider" in user || "providerSub" in user) {
-    return sanitizedUserData(user);
-  }
-
-  if (typeof user.name !== "string" || !/^0x[0-9a-fA-F]{40}$/.test(user.name)) {
-    throw new Error("Triad users require a coherent provider identity");
-  }
-
-  const upstreamId = await ethereumUpstreamId(user.name);
-  const [providerSub, accountSub] = await Promise.all([
-    providerSubject(secret, "ethereum", upstreamId),
-    accountSubject(secret, "ethereum", upstreamId),
-  ]);
-
-  return sanitizedUserData({
-    ...user,
-    name: accountSub,
-    provider: "ethereum",
-    providerSub,
-  });
-}
-
 function assertProviderIdentity(
   user: Record<string, unknown>,
 ): asserts user is Record<string, unknown> & PendingIdentityUser {
@@ -216,30 +191,20 @@ function clearSessionRequestMetadata(session: Record<string, unknown>) {
   };
 }
 
-// Better Auth takes the chain from the signed SIWE message, so the session
-// records the same value. As in its parser, the last "Chain ID" line whose
-// value is an integer wins. An unsafe integer is not recorded.
-function siweAuthenticationChainId(context: unknown): number | undefined {
+// The session records the EVM chain from the signed SIWX message, the one the
+// plugin verified. Other chain namespaces have no numeric chain ID.
+function siwxAuthenticationChainId(context: unknown): number | undefined {
   if (
     !isRecord(context) ||
-    context.path !== "/siwe/verify" ||
+    context.path !== "/siwx/verify" ||
     !isRecord(context.body) ||
     typeof context.body.message !== "string"
   ) {
     return undefined;
   }
 
-  let chainId: number | undefined;
-  for (const line of context.body.message.split(/\r?\n/)) {
-    if (!line.startsWith(SIWE_CHAIN_ID_FIELD)) {
-      continue;
-    }
-
-    const parsed = Number(line.slice(SIWE_CHAIN_ID_FIELD.length));
-    if (Number.isInteger(parsed)) {
-      chainId = parsed;
-    }
-  }
+  const message = parseSiwxMessage(context.body.message);
+  const chainId = message?.namespace === "eip155" ? Number(message.chainId) : undefined;
 
   return chainId !== undefined && Number.isSafeInteger(chainId) && chainId > 0
     ? chainId
@@ -360,7 +325,7 @@ export function createIdentityConfiguration(env: TriadEnv) {
       session: {
         create: {
           before: async (session, context) => {
-            const authenticationChainId = siweAuthenticationChainId(context);
+            const authenticationChainId = siwxAuthenticationChainId(context);
 
             return {
               data: {
@@ -379,7 +344,7 @@ export function createIdentityConfiguration(env: TriadEnv) {
       user: {
         create: {
           before: async (user, _context) => ({
-            data: await identityUserData(env.IDENTIFIER_SECRET, user),
+            data: sanitizedUserData(user),
           }),
         },
         update: {
