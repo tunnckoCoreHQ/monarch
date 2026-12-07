@@ -22,8 +22,7 @@ export interface SiwxMessage {
   resources?: string[];
 }
 
-const HEADER =
-  /^(?:[a-zA-Z][a-zA-Z0-9+.-]*:\/\/)?(\S+) wants you to sign in with your (\S+) account:$/;
+const HEADER = /^(\S+) wants you to sign in with your (\S+) account:$/;
 const FIELD = /^([A-Za-z ]+): (.*)$/;
 type FieldKey =
   | "uri"

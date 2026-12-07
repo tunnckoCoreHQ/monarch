@@ -97,6 +97,21 @@ function normalizeDomain(domain: string): string {
   return domain.trim().toLowerCase();
 }
 
+const RFC3339 = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/i;
+
+function timeOf(value: string): number {
+  const match = RFC3339.exec(value);
+  if (!match) {
+    return Number.NaN;
+  }
+  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  const date = new Date(Date.UTC(year, month - 1, day));
+
+  return date.getUTCMonth() === month - 1 && date.getUTCDate() === day
+    ? Date.parse(value)
+    : Number.NaN;
+}
+
 function randomNonce(): string {
   return [...crypto.getRandomValues(new Uint8Array(16))]
     .map((byte) => byte.toString(16).padStart(2, "0"))
@@ -153,18 +168,17 @@ async function verifySignedMessage(
     !ADDRESSES[namespace].test(address) ||
     !CHAIN_REFERENCES[namespace].test(parsed.chainId) ||
     issuedAt === undefined ||
-    Number.isNaN(Date.parse(issuedAt))
+    Number.isNaN(timeOf(issuedAt))
   ) {
     unauthorized("SIWX message does not match the expected domain, chain, or address");
   }
 
   const now = Date.now();
-  const expiresAt =
-    parsed.expirationTime === undefined ? Infinity : Date.parse(parsed.expirationTime);
+  const expiresAt = parsed.expirationTime === undefined ? Infinity : timeOf(parsed.expirationTime);
   if (Number.isNaN(expiresAt) || now >= expiresAt) {
     unauthorized("SIWX message has expired");
   }
-  const notBefore = parsed.notBefore === undefined ? -Infinity : Date.parse(parsed.notBefore);
+  const notBefore = parsed.notBefore === undefined ? -Infinity : timeOf(parsed.notBefore);
   if (Number.isNaN(notBefore) || now < notBefore) {
     unauthorized("SIWX message is not yet valid");
   }

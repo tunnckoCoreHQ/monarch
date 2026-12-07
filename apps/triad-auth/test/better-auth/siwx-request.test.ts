@@ -333,6 +333,21 @@ describe("Attached Wallets", () => {
     ]);
   });
 
+  it("removes the only Attached Wallet of an account that has no other account row", async () => {
+    const { auth } = await createAuth();
+    const google = await googleAccount(auth);
+    expect((await attach(auth, google.cookie, "evm", 81)).status).toBe(200);
+    const context = await auth.$context;
+    const [wallet] = await context.internalAdapter.findAccounts(google.accountSub);
+
+    const response = await auth.handler(
+      siwxRequest("/unlink-account", JSON.stringify({ accountId: wallet?.id }), google.cookie),
+    );
+
+    expect(response.status).toBe(200);
+    await expect(context.internalAdapter.findAccounts(google.accountSub)).resolves.toEqual([]);
+  });
+
   it("refuses a Derived Wallet of the same account", async () => {
     const { auth, database, env } = await createAuth();
     const google = await googleAccount(auth);

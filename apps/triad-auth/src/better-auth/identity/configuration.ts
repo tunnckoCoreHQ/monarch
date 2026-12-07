@@ -317,6 +317,7 @@ export function createIdentityConfiguration(env: TriadEnv) {
         enabled: false,
         disableImplicitLinking: true,
         trustedProviders: [],
+        allowUnlinkingAll: true,
       },
     },
     databaseHooks: {

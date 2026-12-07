@@ -344,6 +344,8 @@ describe("siwx sign-in", () => {
     ["an expired message", { expirationTime: new Date(Date.now() - 1000).toISOString() }],
     ["a message that is not valid yet", { notBefore: new Date(Date.now() + 60_000).toISOString() }],
     ["a malformed Not Before", { notBefore: "garbage" }],
+    ["an impossible date", { issuedAt: "2026-02-30T00:00:00Z" }],
+    ["a header with a scheme", { domain: "https://auth.example.com" }],
     ["a malformed Expiration Time", { expirationTime: "garbage" }],
     ["another version", { version: "2" }],
     ["a malformed address", { address: "0x1234" }],

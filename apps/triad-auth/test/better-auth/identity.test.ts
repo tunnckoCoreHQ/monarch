@@ -334,7 +334,7 @@ describe("Triad provider identity configuration", () => {
     expect(() => mapProfile(profile)).toThrow("immutable upstream ID");
   });
 
-  it("disables all account linking and provider token persistence", () => {
+  it("disables account linking and provider token persistence", () => {
     const configuration = createIdentityConfiguration(createEnv());
 
     expect(configuration.account).toEqual({
@@ -344,6 +344,7 @@ describe("Triad provider identity configuration", () => {
         enabled: false,
         disableImplicitLinking: true,
         trustedProviders: [],
+        allowUnlinkingAll: true,
       },
     });
   });
