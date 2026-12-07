@@ -18,7 +18,7 @@ import {
 } from "../drizzle-schema";
 import type { TriadEnv } from "../env";
 import { isIdentityPasskey, storedPasskeyPublicKeyBytes } from "../identity/passkey-public-key";
-import { isSocialProvider, pairwiseSubject } from "../identity/subjects";
+import { isSocialProvider, isWalletProvider, pairwiseSubject } from "../identity/subjects";
 import {
   derivedWalletAddressKey,
   openDerivedWalletAddresses,
@@ -293,8 +293,8 @@ async function authenticatedAccountId(
 }
 
 function walletPasskeys(user: IdentityRecord, passkeys: PasskeyRecord[]): PasskeyRecord[] {
-  if (user.provider === "ethereum") {
-    invalid("EVM Identity Sources do not provide Wallet Passkeys");
+  if (isWalletProvider(user.provider)) {
+    invalid("EVM, Solana, and Bitcoin Identity Sources do not provide Wallet Passkeys");
   }
   if (user.provider !== "passkey" && !isSocialProvider(user.provider)) {
     invalid("Identity Source does not support Wallet Passkeys");
@@ -538,7 +538,7 @@ async function createWalletCapabilityRequest(
     accountById(database, accountId),
     passkeyById(database, accountId, credentialId),
   ]);
-  if (!account || account.provider === "ethereum") {
+  if (!account || isWalletProvider(account.provider)) {
     invalid("This Identity Source cannot use Wallet Passkeys");
   }
   if (account.provider !== "passkey" && !isSocialProvider(account.provider)) {

@@ -19,6 +19,10 @@ export const prerender = true;
         <div><span>RESOURCE</span><strong id="resource-name">PENDING</strong></div>
       </div>
       <div id="consent-disclosures" class="disclosure-list"></div>
+      <label id="consent-wallet" class="disclosure-list" hidden>
+        <span>WALLET TO SHARE</span>
+        <select id="consent-wallet-select"></select>
+      </label>
     </div>
 
     <p id="consent-error" class="error-message" role="alert" tabindex="-1" hidden></p>
@@ -45,6 +49,8 @@ export const prerender = true;
     const error = document.querySelector<HTMLElement>("#consent-error")!;
     const restart = document.querySelector<HTMLAnchorElement>("#consent-restart")!;
     const disclosures = document.querySelector<HTMLElement>("#consent-disclosures")!;
+    const walletField = document.querySelector<HTMLElement>("#consent-wallet")!;
+    const walletSelect = document.querySelector<HTMLSelectElement>("#consent-wallet-select")!;
     let inspected: ReturnType<typeof inspectOAuthQuery> | null = null;
 
     function resetActions() {
@@ -63,6 +69,55 @@ export const prerender = true;
       error.focus();
     }
 
+    const WALLET_NAMESPACES = new Set(["eip155", "solana", "bip122"]);
+
+    async function loadWallets(clientId: string) {
+      const response = await fetch("/api/auth/list-accounts", { headers: { accept: "application/json" } });
+      const accounts: unknown = await response.json();
+      if (!response.ok || !Array.isArray(accounts)) {
+        throw responseError(accounts, "Your wallets could not be loaded.");
+      }
+      const wallets = accounts.flatMap((account) =>
+        isRecord(account) &&
+        typeof account.providerId === "string" &&
+        typeof account.accountId === "string" &&
+        WALLET_NAMESPACES.has(account.providerId)
+          ? [account.accountId]
+          : [],
+      );
+      walletSelect.replaceChildren(
+        ...wallets.map((wallet) => {
+          const option = document.createElement("option");
+          option.value = wallet;
+          option.textContent = wallet;
+
+          return option;
+        }),
+      );
+      walletField.hidden = wallets.length < 2;
+      const endpoint = new URL("/api/auth/siwx/wallet-disclosure", location.origin);
+      endpoint.searchParams.set("client_id", clientId);
+      const shared = await fetch(endpoint, { headers: { accept: "application/json" } });
+      const body: unknown = await shared.json();
+      if (shared.ok && isRecord(body) && typeof body.address === "string") {
+        walletSelect.value = body.address;
+      }
+    }
+
+    async function shareWallet(clientId: string) {
+      if (walletField.hidden) {
+        return;
+      }
+      const response = await fetch("/api/auth/siwx/wallet-disclosure", {
+        method: "POST",
+        headers: { accept: "application/json", "content-type": "application/json" },
+        body: JSON.stringify({ client_id: clientId, address: walletSelect.value }),
+      });
+      if (!response.ok) {
+        throw responseError(await response.json(), "The wallet to share could not be saved.");
+      }
+    }
+
     async function act(action: "approve" | "deny") {
       if (!inspected) {
         fail("This request is not ready. Return to the demo and start it again.");
@@ -76,6 +131,9 @@ export const prerender = true;
       const active = action === "approve" ? approve : deny;
       active.textContent = action === "approve" ? "APPROVING CONNECTION" : "CANCELLING";
       try {
+        if (action === "approve") {
+          await shareWallet(inspected.clientId);
+        }
         const response = await fetch("/api/auth/oauth2/consent", {
           method: "POST",
           headers: {
@@ -117,6 +175,9 @@ export const prerender = true;
         `${clientDisplay} requests identity for ${inspected.resources.join(", ")}. Review every claim before approving.`;
       document.querySelector(".app-glyph")!.textContent = clientDisplay.slice(0, 1).toUpperCase();
       renderDisclosures(disclosures, inspected.scopes);
+      if (inspected.scopes.includes("wallet")) {
+        await loadWallets(inspected.clientId);
+      }
       panel.setAttribute("aria-busy", "false");
       approve.disabled = false;
       deny.disabled = false;

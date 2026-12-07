@@ -105,12 +105,14 @@ describe("Better Auth demo protocol", () => {
 describe("demo disclosure scopes", () => {
   it("defines each provider's exact optional claim capabilities", () => {
     expect(demoProviderCapabilities).toEqual([
-      { id: "google", scopes: ["email", "name", "avatar"] },
-      { id: "github", scopes: ["email", "handle", "name", "avatar"] },
-      { id: "twitter", scopes: ["handle", "name", "avatar"] },
-      { id: "agentid", scopes: ["email", "handle", "name", "owner_name", "owner_email"] },
-      { id: "ethereum", scopes: ["wallet", "chains", "chain_id"] },
-      { id: "passkey", scopes: ["handle", "cred", "pubkey", "cosekey"] },
+      { id: "google", scopes: ["email", "name", "avatar", "wallet"] },
+      { id: "github", scopes: ["email", "handle", "name", "avatar", "wallet"] },
+      { id: "twitter", scopes: ["handle", "name", "avatar", "wallet"] },
+      { id: "agentid", scopes: ["email", "handle", "name", "owner_name", "owner_email", "wallet"] },
+      { id: "evm", scopes: ["wallet", "chains", "chain_id"] },
+      { id: "sol", scopes: ["wallet"] },
+      { id: "btc", scopes: ["wallet"] },
+      { id: "passkey", scopes: ["handle", "cred", "pubkey", "cosekey", "wallet"] },
     ]);
   });
 

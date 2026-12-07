@@ -86,12 +86,14 @@ describe("downstream disclosure scope policy", () => {
 
   it("defines truthful provider capabilities", () => {
     expect(PROVIDER_DISCLOSURE_SCOPES).toEqual({
-      google: ["email", "name", "avatar"],
-      github: ["email", "handle", "name", "avatar"],
-      twitter: ["handle", "name", "avatar"],
-      agentid: ["email", "handle", "name", "owner_name", "owner_email"],
-      ethereum: ["wallet", "chains", "chain_id"],
-      passkey: ["handle", "cred", "pubkey", "cosekey"],
+      google: ["email", "name", "avatar", "wallet"],
+      github: ["email", "handle", "name", "avatar", "wallet"],
+      twitter: ["handle", "name", "avatar", "wallet"],
+      agentid: ["email", "handle", "name", "owner_name", "owner_email", "wallet"],
+      evm: ["wallet", "chains", "chain_id"],
+      sol: ["wallet"],
+      btc: ["wallet"],
+      passkey: ["handle", "cred", "pubkey", "cosekey", "wallet"],
     });
     expect(() =>
       validateProviderDisclosureScopes("github", ["openid", "email", "handle", "name", "avatar"]),
@@ -100,8 +102,9 @@ describe("downstream disclosure scope policy", () => {
       "handle",
     );
     expect(() => validateProviderDisclosureScopes("twitter", ["openid", "email"])).toThrow("email");
+    expect(() => validateProviderDisclosureScopes("sol", ["openid", "chains"])).toThrow("chains");
     expect(() =>
-      validateProviderDisclosureScopes("ethereum", ["openid", "wallet", "chains", "chain_id"]),
+      validateProviderDisclosureScopes("evm", ["openid", "wallet", "chains", "chain_id"]),
     ).not.toThrow();
     expect(() =>
       validateProviderDisclosureScopes("passkey", [
@@ -176,7 +179,37 @@ describe("downstream disclosure scope policy", () => {
         owner_name: ["owner_profile"],
         owner_email: ["owner_email"],
       },
-      ethereum: {
+      evm: {
+        openid: [],
+        email: [],
+        handle: [],
+        name: [],
+        avatar: [],
+        wallet: [],
+        chains: [],
+        chain_id: [],
+        cred: [],
+        pubkey: [],
+        cosekey: [],
+        owner_name: [],
+        owner_email: [],
+      },
+      sol: {
+        openid: [],
+        email: [],
+        handle: [],
+        name: [],
+        avatar: [],
+        wallet: [],
+        chains: [],
+        chain_id: [],
+        cred: [],
+        pubkey: [],
+        cosekey: [],
+        owner_name: [],
+        owner_email: [],
+      },
+      btc: {
         openid: [],
         email: [],
         handle: [],

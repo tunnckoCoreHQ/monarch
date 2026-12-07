@@ -44,9 +44,9 @@ const profileDisclosures: Record<string, Disclosure> = {
     description: "Share the profile image from your provider account.",
   },
   wallet: {
-    label: "EVM WALLET",
+    label: "WALLET",
     claim: "wallet",
-    description: "Share the wallet address used for this Ethereum identity.",
+    description: "Share one wallet address of this account, chosen by you.",
   },
   chains: {
     label: "AUTHENTICATED EVM CHAINS",

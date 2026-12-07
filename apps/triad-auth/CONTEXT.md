@@ -8,11 +8,15 @@ Triad mediates authentication and selective identity disclosure between an Accou
 
 **Triad Account**: An independent Triad identity anchored to one Identity Source. One Account Holder may control several Triad Accounts, but Triad does not link them. _Avoid_: User, profile, provider account
 
-**Identity Source**: The origin of a Triad Account: Google, GitHub, Twitter, AgentID, EVM, or Passkey. _Avoid_: Provider when referring to all six sources
+**Identity Source**: The origin of a Triad Account: Google, GitHub, Twitter, AgentID, EVM, Solana, Bitcoin, or Passkey. _Avoid_: Provider when referring to all eight sources
 
 **Social Provider**: An external identity provider used as an Identity Source. Triad supports Google, GitHub, Twitter, and AgentID. AgentID signs in AI agents by their AgentMail inbox. _Avoid_: Identity Source
 
-**EVM Identity Source**: An externally user controlled EVM wallet that anchors a Triad Account through signatures. Its authentication network does not change the account identity, and it cannot contain Passkeys or derive a PRF wallet. _Avoid_: EVM Wallet Profile, Ethereum Identity Source, EVM Smart Account, Wallet Passkey
+**EVM Identity Source**: An externally user controlled EVM wallet that anchors a Triad Account through a Sign in With X signature. Its provider value is `evm` and its Source Subject prefix is `pid_evm_`. Its authentication network does not change the account identity, and it cannot contain Passkeys or derive a PRF wallet. _Avoid_: EVM Wallet Profile, Ethereum Identity Source, EVM Smart Account, Wallet Passkey
+
+**Solana Identity Source**: A Solana wallet that anchors a Triad Account through signatures. Its provider value is `sol` and its Source Subject prefix is `pid_sol_`. It cannot contain Passkeys or derive a PRF wallet. _Avoid_: Solana Wallet Profile
+
+**Bitcoin Identity Source**: A Bitcoin address that anchors a Triad Account through signatures. Each address type is a separate source. Its provider value is `btc` and its Source Subject prefix is `pid_btc_`. It cannot contain Passkeys or derive a PRF wallet. _Avoid_: Bitcoin Wallet Profile
 
 **Source Identifier**: The immutable identifier supplied or proven by an Identity Source. It establishes continuity with that source. For a Passkey Identity Source, it is the SHA-256 digest of the Identity Passkey's canonical COSE public key. The canonical encoding includes the key type, algorithm, curve when applicable, and public-key components. It supports EC2, OKP, and RSA Passkeys. _Avoid_: Username, email
 
@@ -63,6 +67,8 @@ Triad mediates authentication and selective identity disclosure between an Accou
 **Identity Passkey**: The original Passkey that is the Identity Source of a Triad Account. It may use any WebAuthn public-key algorithm that Triad's verification library supports. It authenticates the account and may establish Wallet Capability. _Avoid_: Passkey Account, Attached Passkey
 
 **Attached Passkey**: A Passkey added to a Triad Account whose Identity Source is a Social Provider or Passkey. It authenticates the same Triad Account and may establish Wallet Capability. _Avoid_: Identity Passkey, Wallet
+
+**Attached Wallet**: A wallet the Account Holder owns, added to a Triad Account whose Identity Source is a Social Provider or Passkey by signing a Sign in With X message. It signs in to the same Triad Account, and the account can share its address as the `wallet` claim. One wallet belongs to one Triad Account only, and a Derived Wallet cannot be attached. _Avoid_: Derived Wallet, linked account, Identity Source
 
 **Wallet Capability**: The persisted state established after an exact stored Passkey produces a user-verified assertion with PRF output and the resulting Derived Wallet signs the bound capability envelope. Wallet Capability filters which Passkeys Triad offers for Wallet Authorization; it never replaces proof during a Wallet Authorization Request. _Avoid_: Verified Passkey, PRF-capable registration, wallet candidate
 

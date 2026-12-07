@@ -68,6 +68,16 @@ export const prerender = true;
         </form>
       </section>
 
+      <section id="account-wallet-panel" class="account-panel" aria-labelledby="wallets-title">
+        <div class="panel-heading">
+          <h2 id="wallets-title">WALLETS</h2>
+          <span id="wallet-count">0</span>
+        </div>
+        <p id="account-wallet-copy" class="account-panel-copy">Loading wallets...</p>
+        <div id="account-wallets" class="account-passkeys"></div>
+        <div id="attach-wallet-actions" class="actions"></div>
+      </section>
+
       <section class="account-panel" aria-labelledby="apps-title">
         <div class="panel-heading"><h2 id="apps-title">AUTHORIZED APPS</h2><span id="app-count">0</span></div>
         <p class="fine-print">
@@ -112,9 +122,10 @@ export const prerender = true;
       accountSubjectWebAuthnUserId,
       passkeyWebAuthnUserId,
     } from "../better-auth/identity/passkey-username";
-    import { SOCIAL_PROVIDERS } from "../better-auth/identity/subjects";
+    import { base58 } from "@scure/base";
+    import { SOCIAL_PROVIDERS, WALLET_PROVIDERS } from "../better-auth/identity/subjects";
 
-    type LinkedAccount = { providerId?: string };
+    type LinkedAccount = { id?: string; providerId?: string; accountId?: string };
     type OAuthConsent = {
       clientId?: string;
       id?: string;
@@ -145,11 +156,15 @@ export const prerender = true;
       expires_at: string;
     }
 
-    interface EthereumProvider {
-      request(input: { method: string; params?: unknown[] }): Promise<unknown>;
-    }
-
     const providers = SOCIAL_PROVIDERS;
+    const WALLET_FAMILIES = WALLET_PROVIDERS;
+    type WalletFamily = (typeof WALLET_FAMILIES)[number];
+    const WALLET_CHAIN_NAMES = { evm: "Ethereum", sol: "Solana", btc: "Bitcoin" } as const satisfies Record<WalletFamily, string>;
+    const WALLET_LABELS = { evm: "EVM", sol: "SOLANA", btc: "BITCOIN" } as const satisfies Record<WalletFamily, string>;
+    const WALLET_FAMILY_BY_NAMESPACE: Record<string, WalletFamily> = { eip155: "evm", solana: "sol", bip122: "btc" };
+    const SOLANA_MAINNET = "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp";
+    const BITCOIN_MAINNET = "000000000019d6689c085ae165831e93";
+    const BITCOIN_TESTNET = "000000000933ea01ad0ee984209779ba";
 
     function decodeNothing(_value: unknown): undefined {
       return undefined;
@@ -288,7 +303,11 @@ export const prerender = true;
           throw new Error("Triad returned an invalid linked identity.");
         }
 
-        return typeof account.providerId === "string" ? { providerId: account.providerId } : {};
+        return {
+          ...(typeof account.providerId === "string" ? { providerId: account.providerId } : {}),
+          ...(typeof account.accountId === "string" ? { accountId: account.accountId } : {}),
+          ...(typeof account.id === "string" ? { id: account.id } : {}),
+        };
       });
     }
 
@@ -329,6 +348,10 @@ export const prerender = true;
     const passkeyCopy = document.querySelector<HTMLElement>("#account-passkey-copy")!;
     const attachPasskeyForm = document.querySelector<HTMLFormElement>("#attach-passkey-form")!;
     const attachPasskeyButton = document.querySelector<HTMLButtonElement>("#attach-passkey")!;
+    const walletCount = document.querySelector<HTMLElement>("#wallet-count")!;
+    const walletCopy = document.querySelector<HTMLElement>("#account-wallet-copy")!;
+    const walletList = document.querySelector<HTMLElement>("#account-wallets")!;
+    const walletActions = document.querySelector<HTMLElement>("#attach-wallet-actions")!;
     const attachedPasskeyName = document.querySelector<HTMLInputElement>("#attached-passkey-name")!;
     const sessionsPanel = document.querySelector<HTMLElement>("#device-sessions-panel")!;
     const sessionsList = document.querySelector<HTMLElement>("#device-sessions")!;
@@ -350,6 +373,9 @@ export const prerender = true;
       logout.disabled = disabled;
       deleteAccountButton.disabled = disabled;
       addAccount.disabled = disabled;
+      [...walletActions.querySelectorAll<HTMLButtonElement>("button"), ...walletList.querySelectorAll<HTMLButtonElement>("button")].forEach((button) => {
+        button.disabled = disabled;
+      });
       sessionsList.querySelectorAll<HTMLButtonElement>("button").forEach((button) => {
         button.disabled = disabled;
       });
@@ -411,14 +437,14 @@ export const prerender = true;
         : ["openid"];
     }
 
-    function requestedProvider(): "ethereum" | "passkey" | undefined {
+    function requestedProvider(): WalletFamily | "passkey" | undefined {
       if (!location.search) {
         return undefined;
       }
 
       const provider = new URLSearchParams(location.hash.slice(1)).get("provider");
 
-      return provider === "ethereum" || provider === "passkey" ? provider : undefined;
+      return provider === "passkey" ? provider : WALLET_FAMILIES.find((family) => family === provider);
     }
 
     function supportsRequestedScopes(provider: string): boolean {
@@ -431,12 +457,14 @@ export const prerender = true;
       }
 
       const capabilities: Record<string, readonly string[]> = {
-        google: ["openid", "email", "name", "avatar"],
-        github: ["openid", "email", "handle", "name", "avatar"],
-        twitter: ["openid", "handle", "name", "avatar"],
-        agentid: ["openid", "email", "handle", "name", "owner_name", "owner_email"],
-        ethereum: ["openid", "wallet", "chains", "chain_id"],
-        passkey: ["openid", "handle", "cred", "pubkey", "cosekey"],
+        google: ["openid", "email", "name", "avatar", "wallet"],
+        github: ["openid", "email", "handle", "name", "avatar", "wallet"],
+        twitter: ["openid", "handle", "name", "avatar", "wallet"],
+        agentid: ["openid", "email", "handle", "name", "owner_name", "owner_email", "wallet"],
+        evm: ["openid", "wallet", "chains", "chain_id"],
+        sol: ["openid", "wallet"],
+        btc: ["openid", "wallet"],
+        passkey: ["openid", "handle", "cred", "pubkey", "cosekey", "wallet"],
       };
 
       return requestedScopes().every((scope) => capabilities[provider]?.includes(scope));
@@ -500,32 +528,44 @@ export const prerender = true;
       }
     }
 
-    function ethereumProvider(): EthereumProvider {
-      const candidate = Reflect.get(window, "ethereum");
-      if (
-        typeof candidate !== "object" ||
-        candidate === null ||
-        typeof Reflect.get(candidate, "request") !== "function"
-      ) {
-        throw new Error("No Ethereum wallet provider is available in this browser.");
-      }
-
-      // SAFETY: The injected wallet exposes the callable request method checked above.
-      // Its result remains unknown until the calling operation validates it.
-      return candidate as EthereumProvider;
+    interface EvmWallet {
+      request(input: { method: string; params?: unknown[] }): Promise<unknown>;
     }
 
-    function walletAddress(value: unknown): `0x${string}` {
-      const address = Array.isArray(value) ? value[0] : undefined;
-      if (typeof address !== "string" || !/^0x[0-9a-fA-F]{40}$/.test(address)) {
-        throw new Error("The wallet did not return a valid Ethereum address.");
-      }
-
-      // SAFETY: The check above accepts only a 20-byte hex address with a 0x prefix.
-      return address as `0x${string}`;
+    interface SolanaWallet {
+      connect(): Promise<{ publicKey: { toBase58(): string } }>;
+      signMessage(message: Uint8Array, encoding: string): Promise<unknown>;
     }
 
-    function walletChainId(value: unknown): number {
+    interface BitcoinWallet {
+      requestAccounts(): Promise<unknown>;
+      getNetwork(): Promise<unknown>;
+      signMessage(message: string, type: "ecdsa" | "bip322-simple"): Promise<unknown>;
+    }
+
+    function injected<Wallet>(path: readonly string[], methods: readonly string[], name: string): Wallet {
+      for (const candidate of [path, path.slice(-1)]) {
+        let value: unknown = window;
+        for (const key of candidate) {
+          value = isRecord(value) ? value[key] : undefined;
+        }
+        if (isRecord(value) && methods.every((method) => typeof value[method] === "function")) {
+          // SAFETY: Every method the wallet type names is a function. Results stay unknown until each caller validates them.
+          return value as Wallet;
+        }
+      }
+
+      throw new Error(`No ${name} wallet is available in this browser.`);
+    }
+    function stringResult(value: unknown, message: string): string {
+      if (typeof value !== "string" || value === "") {
+        throw new Error(message);
+      }
+
+      return value;
+    }
+
+    function walletChainId(value: unknown): string {
       if (typeof value !== "string" || !/^0x[0-9a-f]+$/i.test(value)) {
         throw new Error("The wallet did not return a valid chain ID.");
       }
@@ -534,78 +574,233 @@ export const prerender = true;
         throw new Error("The wallet did not return a valid chain ID.");
       }
 
-      return chainId;
+      return String(chainId);
     }
 
-    function siweMessage(address: string, chainId: number, nonce: string): string {
+    interface WalletSigner {
+      address: string;
+      chainId: string;
+      sign: (message: string) => Promise<string>;
+    }
+
+    async function evmSigner(): Promise<WalletSigner> {
+      const provider = injected<EvmWallet>(["ethereum"], ["request"], "EVM");
+      const [accounts, rawChainId] = await Promise.all([
+        provider.request({ method: "eth_requestAccounts" }),
+        provider.request({ method: "eth_chainId" }),
+      ]);
+      const address = Array.isArray(accounts) ? accounts[0] : undefined;
+      if (typeof address !== "string" || !/^0x[0-9a-fA-F]{40}$/.test(address)) {
+        throw new Error("The wallet did not return a valid EVM address.");
+      }
+
+      return {
+        address,
+        chainId: walletChainId(rawChainId),
+        sign: async (message) =>
+          stringResult(
+            await provider.request({ method: "personal_sign", params: [message, address] }),
+            "The wallet did not return a valid signature.",
+          ),
+      };
+    }
+
+    async function solanaSigner(): Promise<WalletSigner> {
+      const provider = injected<SolanaWallet>(["phantom", "solana"], ["connect", "signMessage"], "Solana");
+      const connection = await provider.connect();
+      const address = connection.publicKey.toBase58();
+      if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address)) {
+        throw new Error("The wallet did not return a valid Solana address.");
+      }
+
+      return {
+        address,
+        chainId: SOLANA_MAINNET,
+        sign: async (message) => {
+          const signed = await provider.signMessage(new TextEncoder().encode(message), "utf-8");
+          const signature = isRecord(signed) ? signed.signature : undefined;
+          if (!(signature instanceof Uint8Array) || signature.length !== 64) {
+            throw new Error("The wallet did not return a valid signature.");
+          }
+
+          return base58.encode(signature);
+        },
+      };
+    }
+
+    async function bitcoinSigner(): Promise<WalletSigner> {
+      const provider = injected<BitcoinWallet>(["unisat"], ["requestAccounts", "getNetwork", "signMessage"], "Bitcoin");
+      const accounts = await provider.requestAccounts();
+      const address = Array.isArray(accounts) ? accounts[0] : undefined;
+      if (typeof address !== "string" || !/^[a-zA-Z0-9]{14,90}$/.test(address)) {
+        throw new Error("The wallet did not return a valid Bitcoin address.");
+      }
+      const network = await provider.getNetwork();
+
+      return {
+        address,
+        chainId: network === "livenet" ? BITCOIN_MAINNET : BITCOIN_TESTNET,
+        sign: async (message) =>
+          stringResult(
+            await provider.signMessage(message, /^[1mn]/.test(address) ? "ecdsa" : "bip322-simple"),
+            "The wallet did not return a valid signature.",
+          ),
+      };
+    }
+
+    function siwxMessage(family: WalletFamily, signer: WalletSigner, nonce: string): string {
       const issuedAt = new Date();
       const expiresAt = new Date(issuedAt.getTime() + 5 * 60 * 1_000);
 
       return [
-        `${location.host} wants you to sign in with your Ethereum account:`,
-        address,
+        `${location.host} wants you to sign in with your ${WALLET_CHAIN_NAMES[family]} account:`,
+        signer.address,
         "",
         "Sign in to Triad.",
         "",
         `URI: ${location.origin}`,
         "Version: 1",
-        `Chain ID: ${chainId}`,
+        `Chain ID: ${signer.chainId}`,
         `Nonce: ${nonce}`,
         `Issued At: ${issuedAt.toISOString()}`,
         `Expiration Time: ${expiresAt.toISOString()}`,
       ].join("\n");
     }
 
-    async function signInWithEthereum(button: HTMLButtonElement) {
+    async function signedWalletMessage(family: WalletFamily, button: HTMLButtonElement): Promise<string> {
+      button.textContent = "CHECKING WALLET";
+      const signer = await (family === "evm" ? evmSigner() : family === "sol" ? solanaSigner() : bitcoinSigner());
+      const nonceResponse = await fetch("/api/auth/siwx/nonce", {
+        method: "POST",
+        headers: { accept: "application/json", "content-type": "application/json" },
+        body: "{}",
+      });
+      const { nonce } = await jsonResponse(
+        nonceResponse,
+        "Triad could not issue a wallet challenge.",
+        (value) => decodeOptionalString(value, "nonce", "Triad returned an invalid wallet challenge."),
+      );
+      if (!nonce || !/^[A-Za-z0-9]{8,}$/.test(nonce)) {
+        throw new Error("Triad returned an invalid wallet challenge.");
+      }
+
+      const message = siwxMessage(family, signer, nonce);
+      button.textContent = "SIGN IN WALLET";
+      const signature = await signer.sign(message);
+
+      return JSON.stringify({ message, signature });
+    }
+
+    async function signInWithWallet(family: WalletFamily, button: HTMLButtonElement) {
       setMutationControls(true);
       error.hidden = true;
       retry.hidden = true;
-      button.textContent = "CHECKING WALLET";
 
       try {
-        const provider = ethereumProvider();
-        const [accounts, rawChainId] = await Promise.all([
-          provider.request({ method: "eth_requestAccounts" }),
-          provider.request({ method: "eth_chainId" }),
-        ]);
-        const address = walletAddress(accounts);
-        const chainId = walletChainId(rawChainId);
-        const nonceResponse = await fetch("/api/auth/siwe/nonce", {
+        const verifyResponse = await fetch("/api/auth/siwx/verify", {
           method: "POST",
           headers: { accept: "application/json", "content-type": "application/json" },
-          body: "{}",
-        });
-        const { nonce } = await jsonResponse(
-          nonceResponse,
-          "Triad could not issue a wallet challenge.",
-          (value) => decodeOptionalString(value, "nonce", "Triad returned an invalid wallet challenge."),
-        );
-        if (!nonce || !/^[A-Za-z0-9]{8,}$/.test(nonce)) {
-          throw new Error("Triad returned an invalid wallet challenge.");
-        }
-
-        const message = siweMessage(address, chainId, nonce);
-        button.textContent = "SIGN IN WALLET";
-        const signature = await provider.request({
-          method: "personal_sign",
-          params: [message, address],
-        });
-        if (typeof signature !== "string" || !/^0x[0-9a-f]+$/i.test(signature)) {
-          throw new Error("The wallet did not return a valid signature.");
-        }
-
-        const verifyResponse = await fetch("/api/auth/siwe/verify", {
-          method: "POST",
-          headers: { accept: "application/json", "content-type": "application/json" },
-          body: JSON.stringify({ message, signature }),
+          body: await signedWalletMessage(family, button),
         });
         await jsonResponse(verifyResponse, "Triad rejected the wallet signature.", decodeNothing);
         resumeAuthorization();
       } catch (reason) {
-        button.textContent = "RETRY ETHEREUM";
+        button.textContent = `RETRY ${WALLET_LABELS[family]}`;
         setMutationControls(false);
-        showError(reason, "Ethereum sign-in could not be completed.");
+        showError(reason, "Wallet sign-in could not be completed.");
       }
+    }
+
+    async function attachWallet(family: WalletFamily, button: HTMLButtonElement) {
+      setMutationControls(true);
+      error.hidden = true;
+      retry.hidden = true;
+
+      try {
+        const linkResponse = await fetch("/api/auth/siwx/link", {
+          method: "POST",
+          headers: { accept: "application/json", "content-type": "application/json" },
+          body: await signedWalletMessage(family, button),
+        });
+        await jsonResponse(linkResponse, "Triad could not attach this wallet.", decodeNothing);
+        await load();
+      } catch (reason) {
+        button.textContent = `RETRY ${WALLET_LABELS[family]}`;
+        setMutationControls(false);
+        showError(reason, "The wallet could not be attached.");
+      }
+    }
+
+    async function removeWallet(accountId: string, button: HTMLButtonElement) {
+      setMutationControls(true);
+      error.hidden = true;
+      retry.hidden = true;
+      button.textContent = "REMOVING";
+
+      try {
+        const response = await fetch("/api/auth/unlink-account", {
+          method: "POST",
+          headers: { accept: "application/json", "content-type": "application/json" },
+          body: JSON.stringify({ accountId }),
+        });
+        await jsonResponse(response, "Triad could not remove this wallet.", decodeNothing);
+        await load();
+      } catch (reason) {
+        button.textContent = "RETRY REMOVE";
+        setMutationControls(false);
+        showError(reason, "The wallet could not be removed.");
+      }
+    }
+
+    function renderAccountWallets(accounts: LinkedAccount[], walletAccount: boolean) {
+      const wallets = accounts.filter(
+        (account): account is LinkedAccount & { providerId: string; accountId: string } =>
+          typeof account.providerId === "string" &&
+          typeof account.accountId === "string" &&
+          account.providerId in WALLET_FAMILY_BY_NAMESPACE,
+      );
+      walletCount.textContent = String(wallets.length);
+      walletCopy.textContent = walletAccount
+        ? "This Triad Account is anchored by its wallet and cannot attach other wallets."
+        : "Attached Wallets sign in to this Triad Account. Each wallet can belong to one account only.";
+      walletList.replaceChildren(
+        ...wallets.map((wallet) => {
+          const row = document.createElement("div");
+          row.className = "account-passkey";
+          const label = document.createElement("strong");
+          label.textContent = WALLET_LABELS[WALLET_FAMILY_BY_NAMESPACE[wallet.providerId] ?? "evm"];
+          const address = document.createElement("code");
+          address.textContent = wallet.accountId;
+          row.append(label, address);
+          if (!walletAccount && wallet.id) {
+            const accountId = wallet.id;
+            const remove = document.createElement("button");
+            remove.className = "button danger";
+            remove.type = "button";
+            remove.textContent = "REMOVE";
+            remove.addEventListener("click", () => {
+              void removeWallet(accountId, remove);
+            });
+            row.append(remove);
+          }
+
+          return row;
+        }),
+      );
+      walletActions.hidden = walletAccount;
+      walletActions.replaceChildren(
+        ...WALLET_FAMILIES.map((family) => {
+          const button = document.createElement("button");
+          button.className = "button secondary";
+          button.type = "button";
+          button.textContent = `ATTACH ${WALLET_LABELS[family]} WALLET`;
+          button.addEventListener("click", () => {
+            void attachWallet(family, button);
+          });
+
+          return button;
+        }),
+      );
     }
 
     async function authenticatePasskey(): Promise<string | undefined> {
@@ -942,15 +1137,18 @@ export const prerender = true;
         providerActions.append(button);
       }
 
-      if (supportsRequestedScopes("ethereum")) {
-        const ethereum = document.createElement("button");
-        ethereum.className = "button primary";
-        ethereum.type = "button";
-        ethereum.textContent = "CONTINUE WITH ETHEREUM";
-        ethereum.addEventListener("click", () => {
-          void signInWithEthereum(ethereum);
+      for (const family of WALLET_FAMILIES) {
+        if (!supportsRequestedScopes(family)) {
+          continue;
+        }
+        const button = document.createElement("button");
+        button.className = "button primary";
+        button.type = "button";
+        button.textContent = `CONTINUE WITH ${WALLET_LABELS[family]}`;
+        button.addEventListener("click", () => {
+          void signInWithWallet(family, button);
         });
-        providerActions.append(ethereum);
+        providerActions.append(button);
       }
 
       if (supportsRequestedScopes("passkey")) {
@@ -1050,7 +1248,51 @@ export const prerender = true;
       }
     }
 
-    async function renderConsents(consents: OAuthConsent[], signal: AbortSignal) {
+    function walletPicker(clientId: string, wallets: string[], signal: AbortSignal): HTMLSelectElement {
+      const select = document.createElement("select");
+      select.setAttribute("aria-label", "Wallet shared with this app");
+      select.append(
+        ...wallets.map((wallet) => {
+          const option = document.createElement("option");
+          option.value = wallet;
+          option.textContent = wallet;
+
+          return option;
+        }),
+      );
+      const endpoint = new URL("/api/auth/siwx/wallet-disclosure", location.origin);
+      endpoint.searchParams.set("client_id", clientId);
+      void fetch(endpoint, { headers: { accept: "application/json" }, signal })
+        .then((response) =>
+          jsonResponse(response, "Could not load the shared wallet.", (value) =>
+            decodeOptionalString(value, "address", "Triad returned an invalid shared wallet."),
+          ),
+        )
+        .then(({ address }) => {
+          if (address) {
+            select.value = address;
+          }
+        })
+        .catch(() => undefined);
+      select.addEventListener("change", () => {
+        void shareWallet(clientId, select.value).catch((reason: unknown) => {
+          showError(reason, "The shared wallet could not be changed.");
+        });
+      });
+
+      return select;
+    }
+
+    async function shareWallet(clientId: string, address: string) {
+      const response = await fetch("/api/auth/siwx/wallet-disclosure", {
+        method: "POST",
+        headers: { accept: "application/json", "content-type": "application/json" },
+        body: JSON.stringify({ client_id: clientId, address }),
+      });
+      await jsonResponse(response, "Triad could not save the shared wallet.", decodeNothing);
+    }
+
+    async function renderConsents(consents: OAuthConsent[], wallets: string[], signal: AbortSignal) {
       const completeConsents = consents.filter(
         (consent): consent is OAuthConsent & { clientId: string; id: string } =>
           typeof consent.clientId === "string" && typeof consent.id === "string",
@@ -1093,6 +1335,9 @@ export const prerender = true;
           void removeConsent(consent.id, row);
         });
 
+        if (consent.scopes?.includes("wallet") && wallets.length > 1) {
+          copy.append(walletPicker(consent.clientId, wallets, signal));
+        }
         row.append(copy, id, button);
         list.append(row);
       });
@@ -1371,11 +1616,12 @@ export const prerender = true;
         // but the active account can still add another one.
         sessionsPanel.hidden = false;
         addAccount.hidden = false;
-        attachPasskeyForm.hidden = activeProvider === "ethereum";
+        const walletAccount = WALLET_FAMILIES.some((family) => family === activeProvider);
+        attachPasskeyForm.hidden = walletAccount;
         attachPasskeyButton.textContent = "ATTACH PASSKEY";
         passkeyCopy.textContent =
-          activeProvider === "ethereum"
-            ? "An EVM Identity Source uses its external wallet and cannot attach passkeys."
+          walletAccount
+            ? "An EVM, Solana, or Bitcoin Identity Source uses its external wallet and cannot attach passkeys."
             : "Identity and Attached Passkeys can authenticate this Triad Account. Enable Wallet Capability on any Passkey that supports PRF.";
         const [accountsResponse, consentsResponse, passkeys] = await Promise.all([
           fetch("/api/auth/list-accounts", {
@@ -1405,15 +1651,24 @@ export const prerender = true;
         const identities = new Set(
           [session.user.provider, ...accounts.map((account) => account.providerId)]
             .filter((provider): provider is string => typeof provider === "string")
-            .map((provider) => (provider === "siwe" ? "ethereum" : provider).toUpperCase()),
+            .map((provider) => (WALLET_FAMILY_BY_NAMESPACE[provider] ?? provider).toUpperCase()),
         );
         document.querySelector("#identity-list")!.textContent = [...identities].join(" · ") || "NONE";
+        renderAccountWallets(accounts, walletAccount);
         if (passkeys) {
           renderAccountPasskeys(passkeys);
         } else {
           renderPasskeysUnavailable();
         }
-        await renderConsents(consents, controller.signal);
+        await renderConsents(
+          consents,
+          accounts.flatMap((account) =>
+            account.providerId && account.accountId && account.providerId in WALLET_FAMILY_BY_NAMESPACE
+              ? [account.accountId]
+              : [],
+          ),
+          controller.signal,
+        );
         signedOut.hidden = true;
         content.hidden = false;
       } catch (reason) {

@@ -68,7 +68,10 @@ export const account = sqliteTable(
       .$onUpdate(() => /* @__PURE__ */ new Date())
       .notNull(),
   },
-  (table) => [index("account_userId_idx").on(table.userId)],
+  (table) => [
+    uniqueIndex("account_providerId_accountId_uidx").on(table.providerId, table.accountId),
+    index("account_userId_idx").on(table.userId),
+  ],
 );
 
 export const verification = sqliteTable(
@@ -123,11 +126,24 @@ export const walletAddress = sqliteTable(
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     address: text("address").notNull(),
-    chainId: integer("chainId").notNull(),
-    isPrimary: integer("isPrimary", { mode: "boolean" }).default(false).notNull(),
+    chainId: text("chainId").notNull(),
     createdAt: integer("createdAt", { mode: "timestamp_ms" }).notNull(),
   },
   (table) => [index("walletAddress_userId_idx").on(table.userId)],
+);
+
+export const walletDisclosure = sqliteTable(
+  "walletDisclosure",
+  {
+    id: text("id").primaryKey(),
+    userId: text("userId")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    clientId: text("clientId").notNull(),
+    address: text("address").notNull(),
+    createdAt: integer("createdAt", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [index("walletDisclosure_userId_idx").on(table.userId)],
 );
 
 export const passkey = sqliteTable(
@@ -444,6 +460,7 @@ export const userRelations = relations(user, ({ one, many }) => ({
   sessions: many(session),
   accounts: many(account),
   walletAddresss: many(walletAddress),
+  walletDisclosures: many(walletDisclosure),
   passkeys: many(passkey),
   passkeyUsername: one(passkeyUsername),
   walletRequests: many(walletRequest),
@@ -473,6 +490,13 @@ export const accountRelations = relations(account, ({ one }) => ({
 export const walletAddressRelations = relations(walletAddress, ({ one }) => ({
   user: one(user, {
     fields: [walletAddress.userId],
+    references: [user.id],
+  }),
+}));
+
+export const walletDisclosureRelations = relations(walletDisclosure, ({ one }) => ({
+  user: one(user, {
+    fields: [walletDisclosure.userId],
     references: [user.id],
   }),
 }));

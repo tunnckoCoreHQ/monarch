@@ -32,12 +32,14 @@
     "@scure/btc-signer": "catalog:crypto",
     "@simplewebauthn/browser": "^14.0.0",
     "@simplewebauthn/server": "^14.0.1",
+    "@tunnckocore/better-auth-siwx": "workspace:*",
     "astro": "catalog:",
     "auth": "catalog:better-auth",
     "better-auth": "catalog:better-auth",
     "drizzle-orm": "catalog:",
     "jose": "catalog:",
-    "viem": "catalog:"
+    "viem": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "catalog:types",

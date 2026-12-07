@@ -15,7 +15,7 @@ import {
 } from "./passkey-username";
 import { sealProfileEncryptedData } from "./profile";
 import { withoutActiveSessionCookies } from "./session";
-import { isSocialProvider, passkeyUpstreamId, providerSubject } from "./subjects";
+import { isSocialProvider, isWalletProvider, passkeyUpstreamId, providerSubject } from "./subjects";
 
 const PASSKEY_ATTACHMENT_FRESHNESS_MS = 5 * 60 * 1_000;
 
@@ -44,8 +44,8 @@ function sessionProvider(session: Awaited<ReturnType<typeof getSessionFromCtx>>)
 
 function validateAttachmentProvider(session: Awaited<ReturnType<typeof getSessionFromCtx>>): void {
   const provider = sessionProvider(session);
-  if (provider === "ethereum") {
-    rejectPasskey("EVM Identity Sources cannot attach passkeys");
+  if (isWalletProvider(provider)) {
+    rejectPasskey("EVM, Solana, and Bitcoin Identity Sources cannot attach passkeys");
   }
   if (provider !== "passkey" && !isSocialProvider(provider)) {
     rejectPasskey("Triad account identity source is invalid");
@@ -135,7 +135,10 @@ export function createPasskeyAuthentication(
         rejectPasskey("Triad could not create a unique passkey username; try again");
       },
       extensions: async ({ ctx }) => {
-        await requireFreshAttachmentSession(ctx);
+        const session = await requireFreshAttachmentSession(ctx);
+        if (session) {
+          validateAttachmentProvider(session);
+        }
 
         return registrationExtensions;
       },

@@ -21,7 +21,9 @@ export type DisclosureProvider =
   | "github"
   | "twitter"
   | "agentid"
-  | "ethereum"
+  | "evm"
+  | "sol"
+  | "btc"
   | "passkey";
 
 export const DISCLOSURE_CLAIMS = {
@@ -43,12 +45,14 @@ export const DISCLOSURE_CLAIMS = {
 export type DisclosureClaim = (typeof DISCLOSURE_CLAIMS)[DisclosureScope][number];
 
 export const PROVIDER_DISCLOSURE_SCOPES = {
-  google: ["email", "name", "avatar"],
-  github: ["email", "handle", "name", "avatar"],
-  twitter: ["handle", "name", "avatar"],
-  agentid: ["email", "handle", "name", "owner_name", "owner_email"],
-  ethereum: ["wallet", "chains", "chain_id"],
-  passkey: ["handle", "cred", "pubkey", "cosekey"],
+  google: ["email", "name", "avatar", "wallet"],
+  github: ["email", "handle", "name", "avatar", "wallet"],
+  twitter: ["handle", "name", "avatar", "wallet"],
+  agentid: ["email", "handle", "name", "owner_name", "owner_email", "wallet"],
+  evm: ["wallet", "chains", "chain_id"],
+  sol: ["wallet"],
+  btc: ["wallet"],
+  passkey: ["handle", "cred", "pubkey", "cosekey", "wallet"],
 } as const satisfies Record<DisclosureProvider, readonly OptionalDisclosureScope[]>;
 
 export const PROVIDER_UPSTREAM_SCOPE_MAP = {
@@ -112,7 +116,37 @@ export const PROVIDER_UPSTREAM_SCOPE_MAP = {
     owner_name: ["owner_profile"],
     owner_email: ["owner_email"],
   },
-  ethereum: {
+  evm: {
+    openid: [],
+    email: [],
+    handle: [],
+    name: [],
+    avatar: [],
+    wallet: [],
+    chains: [],
+    chain_id: [],
+    cred: [],
+    pubkey: [],
+    cosekey: [],
+    owner_name: [],
+    owner_email: [],
+  },
+  sol: {
+    openid: [],
+    email: [],
+    handle: [],
+    name: [],
+    avatar: [],
+    wallet: [],
+    chains: [],
+    chain_id: [],
+    cred: [],
+    pubkey: [],
+    cosekey: [],
+    owner_name: [],
+    owner_email: [],
+  },
+  btc: {
     openid: [],
     email: [],
     handle: [],

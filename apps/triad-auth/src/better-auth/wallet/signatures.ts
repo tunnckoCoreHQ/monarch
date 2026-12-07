@@ -1,19 +1,25 @@
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { schnorr, secp256k1 } from "@noble/curves/secp256k1.js";
 import { hmac } from "@noble/hashes/hmac.js";
-import { sha512 } from "@noble/hashes/sha2.js";
+import { sha256, sha512 } from "@noble/hashes/sha2.js";
 import { base58, base64 } from "@scure/base";
 import { HDKey } from "@scure/bip32";
 import {
   Address,
+  CompactSize,
   NETWORK,
   OutScript,
+  RawTx,
   RawWitness,
+  Script,
   TEST_NETWORK,
   Transaction,
+  p2pkh,
+  p2sh,
   p2tr,
   p2wpkh,
 } from "@scure/btc-signer";
+import { equalBytes } from "@scure/btc-signer/utils.js";
 import { verifyMessage } from "viem";
 
 import { concatenateBytes, uint32BigEndian } from "../../utils";
@@ -131,58 +137,243 @@ function signBitcoin(
   return { address: payment.address, signature: base64.encode(RawWitness.encode(witness)) };
 }
 
-function verifyBitcoin(
-  profileId: WalletProfileId,
+type BitcoinAddress = ReturnType<ReturnType<typeof Address>["decode"]>;
+type BitcoinVerifier = (bytes: Uint8Array, decoded: BitcoinAddress, message: string) => boolean;
+
+const sighashAll = 1;
+const opReturn = Uint8Array.of(0x6a);
+const bitcoinMessagePrefix = textEncoder.encode("\x18Bitcoin Signed Message:\n");
+
+function verifyBitcoinEcdsa(
+  encodedSignature: Uint8Array | undefined,
+  digest: Uint8Array,
+  publicKey: Uint8Array,
+): boolean {
+  if (!encodedSignature || encodedSignature.at(-1) !== sighashAll) {
+    return false;
+  }
+
+  return secp256k1.verify(encodedSignature.slice(0, -1), digest, publicKey, {
+    prehash: false,
+    format: "der",
+  });
+}
+
+function legacySighash(toSign: Transaction, challengeScript: Uint8Array): Uint8Array {
+  const { txid, index, sequence } = toSign.getInput(0);
+  if (!txid || index === undefined || sequence === undefined) {
+    throw new Error("Bitcoin to_sign input is incomplete");
+  }
+  const unsigned = RawTx.encode({
+    version: toSign.version,
+    segwitFlag: false,
+    inputs: [{ txid, index, sequence, finalScriptSig: challengeScript }],
+    outputs: [{ amount: 0n, script: opReturn }],
+    lockTime: toSign.lockTime,
+  });
+
+  return sha256(sha256(concatenateBytes(unsigned, Uint8Array.of(sighashAll, 0, 0, 0))));
+}
+
+function verifyBip322Spend(
+  toSign: Transaction,
+  scriptSig: Uint8Array,
+  witness: Uint8Array[],
+  decoded: BitcoinAddress,
+): boolean {
+  const challengeScript = OutScript.encode(decoded);
+
+  if (decoded.type === "pkh") {
+    const [encodedSignature, publicKey, ...rest] = Script.decode(scriptSig);
+    if (
+      witness.length > 0 ||
+      rest.length > 0 ||
+      !(encodedSignature instanceof Uint8Array) ||
+      !(publicKey instanceof Uint8Array) ||
+      !equalBytes(p2pkh(publicKey).hash, decoded.hash)
+    ) {
+      return false;
+    }
+
+    return verifyBitcoinEcdsa(encodedSignature, legacySighash(toSign, challengeScript), publicKey);
+  }
+
+  if (decoded.type === "tr") {
+    const [encodedSignature] = witness;
+    if (scriptSig.length > 0 || witness.length !== 1 || !encodedSignature) {
+      return false;
+    }
+    const isDefault = encodedSignature.length === 64;
+    if (!isDefault && (encodedSignature.length !== 65 || encodedSignature[64] !== sighashAll)) {
+      return false;
+    }
+    const sighash = isDefault ? 0 : sighashAll;
+    const digest = toSign.preimageWitnessV1(0, [challengeScript], sighash, [0n]);
+
+    return schnorr.verify(encodedSignature.slice(0, 64), digest, decoded.pubkey);
+  }
+
+  if (decoded.type !== "wpkh" && decoded.type !== "sh") {
+    return false;
+  }
+  const [encodedSignature, publicKey] = witness;
+  if (witness.length !== 2 || !publicKey) {
+    return false;
+  }
+  const payment = p2wpkh(publicKey);
+  const isNested = decoded.type === "sh";
+  const expectedScriptSig = isNested ? Script.encode([payment.script]) : new Uint8Array();
+  const hash = isNested ? p2sh(payment).hash : payment.hash;
+  if (!equalBytes(scriptSig, expectedScriptSig) || !equalBytes(hash, decoded.hash)) {
+    return false;
+  }
+  const scriptCode = OutScript.encode({ type: "pkh", hash: payment.hash });
+  const digest = toSign.preimageWitnessV0(0, scriptCode, sighashAll, 0n);
+
+  return verifyBitcoinEcdsa(encodedSignature, digest, publicKey);
+}
+
+function verifyBip322Simple(bytes: Uint8Array, decoded: BitcoinAddress, message: string): boolean {
+  const witness = RawWitness.decode(bytes);
+  const publicKey = witness[1];
+  const scriptSig =
+    decoded.type === "sh" && publicKey
+      ? Script.encode([p2wpkh(publicKey).script])
+      : new Uint8Array();
+
+  return verifyBip322Spend(
+    bip322ToSign(OutScript.encode(decoded), message),
+    scriptSig,
+    witness,
+    decoded,
+  );
+}
+
+function verifyBip322Full(bytes: Uint8Array, decoded: BitcoinAddress, message: string): boolean {
+  const toSpendTxid = bip322ToSign(OutScript.encode(decoded), message).getInput(0).txid;
+  const toSign = Transaction.fromRaw(bytes, {
+    allowUnknownVersion: true,
+    allowUnknownOutputs: true,
+  });
+  const input = toSign.getInput(0);
+  const output = toSign.getOutput(0);
+  if (
+    toSign.inputsLength !== 1 ||
+    toSign.outputsLength !== 1 ||
+    !toSpendTxid ||
+    !input.txid ||
+    !equalBytes(input.txid, toSpendTxid) ||
+    input.index !== 0 ||
+    output.amount !== 0n ||
+    !output.script ||
+    !equalBytes(output.script, opReturn)
+  ) {
+    return false;
+  }
+
+  return verifyBip322Spend(
+    toSign,
+    input.finalScriptSig ?? new Uint8Array(),
+    input.finalScriptWitness ?? [],
+    decoded,
+  );
+}
+
+function verifyBip137(bytes: Uint8Array, decoded: BitcoinAddress, message: string): boolean {
+  const header = bytes[0];
+  if (bytes.length !== 65 || header === undefined || header < 27 || header > 42) {
+    return false;
+  }
+  const messageBytes = textEncoder.encode(message);
+  const digest = sha256(
+    sha256(
+      concatenateBytes(
+        bitcoinMessagePrefix,
+        CompactSize.encode(BigInt(messageBytes.length)),
+        messageBytes,
+      ),
+    ),
+  );
+  const isCompressed = header >= 31;
+  const publicKey = secp256k1.Signature.fromBytes(bytes.slice(1), "compact")
+    .addRecoveryBit((header - 27) % 4)
+    .recoverPublicKey(digest)
+    .toBytes(isCompressed);
+
+  if (decoded.type === "pkh") {
+    return equalBytes(p2pkh(publicKey).hash, decoded.hash);
+  }
+  if (!isCompressed) {
+    return false;
+  }
+  const payment = p2wpkh(publicKey);
+  if (decoded.type === "wpkh") {
+    return equalBytes(payment.hash, decoded.hash);
+  }
+
+  return decoded.type === "sh" && equalBytes(p2sh(payment).hash, decoded.hash);
+}
+
+export type BitcoinSignatureType = "bip137" | "bip322-simple" | "bip322-full";
+
+const BITCOIN_VERIFIERS: Record<BitcoinSignatureType, BitcoinVerifier> = {
+  bip137: verifyBip137,
+  "bip322-simple": verifyBip322Simple,
+  "bip322-full": verifyBip322Full,
+};
+
+const BITCOIN_PREFIXES = new Map<string, BitcoinSignatureType>([
+  ["smp", "bip322-simple"],
+  ["ful", "bip322-full"],
+]);
+
+export function bitcoinSignatureType(
   address: string,
   signature: string,
   message: string,
-): boolean {
+  network: "mainnet" | "testnet",
+): BitcoinSignatureType | false {
+  const prefixed = BITCOIN_PREFIXES.get(signature.slice(0, 3));
+  const types: BitcoinSignatureType[] = prefixed
+    ? [prefixed]
+    : ["bip137", "bip322-simple", "bip322-full"];
   try {
-    const profile = walletProfile(profileId);
-    if (profile.chain !== "bitcoin") {
-      return false;
-    }
-    const network = bitcoinNetwork(profile.network);
-    const decodedAddress = Address(network).decode(address);
-    const challengeScript = OutScript.encode(decodedAddress);
-    const witness = RawWitness.decode(base64.decode(signature));
-    const toSign = bip322ToSign(challengeScript, message);
+    const decoded = Address(bitcoinNetwork(network)).decode(address);
+    const bytes = base64.decode(prefixed ? signature.slice(3) : signature);
 
-    if (profile.addressType === "native-segwit") {
-      if (decodedAddress.type !== "wpkh" || witness.length !== 2) {
-        return false;
-      }
-      const [encodedSignature, publicKey] = witness;
-      if (!encodedSignature || !publicKey || encodedSignature.at(-1) !== 1) {
-        return false;
-      }
-      const payment = p2wpkh(publicKey, network);
-      if (payment.address !== address) {
-        return false;
-      }
-      const scriptCode = Uint8Array.of(0x76, 0xa9, 0x14, ...payment.hash, 0x88, 0xac);
-      const digest = toSign.preimageWitnessV0(0, scriptCode, 1, 0n);
+    return (
+      types.find((type) => {
+        try {
+          return BITCOIN_VERIFIERS[type](bytes, decoded, message);
+        } catch {
+          return false;
+        }
+      }) ?? false
+    );
+  } catch {
+    return false;
+  }
+}
 
-      return secp256k1.verify(encodedSignature.slice(0, -1), digest, publicKey, {
-        prehash: false,
-        format: "der",
-      });
-    }
+export function verifyBitcoinMessage(
+  address: string,
+  signature: string,
+  message: string,
+  network: "mainnet" | "testnet",
+): boolean {
+  return bitcoinSignatureType(address, signature, message, network) !== false;
+}
 
-    if (decodedAddress.type !== "tr" || witness.length !== 1) {
-      return false;
-    }
-    const encodedSignature = witness[0];
-    if (!encodedSignature || (encodedSignature.length !== 64 && encodedSignature.length !== 65)) {
-      return false;
-    }
-    const sighash = encodedSignature.length === 65 ? encodedSignature[64] : 0;
-    if (sighash !== 0) {
-      return false;
-    }
-    const digest = toSign.preimageWitnessV1(0, [challengeScript], sighash, [0n]);
+export function verifySolanaMessage(address: string, signature: string, message: string): boolean {
+  try {
+    const publicKey = base58.decode(address);
+    const signatureBytes = base58.decode(signature);
 
-    return schnorr.verify(encodedSignature.slice(0, 64), digest, decodedAddress.pubkey);
+    return (
+      publicKey.length === 32 &&
+      signatureBytes.length === 64 &&
+      ed25519.verify(signatureBytes, textEncoder.encode(message), publicKey, { zip215: false })
+    );
   } catch {
     return false;
   }
@@ -247,21 +438,20 @@ export async function verifyPrfWalletSignature(
 ): Promise<boolean> {
   const profile = walletProfile(profileId);
   if (profile.chain === "bitcoin") {
-    return verifyBitcoin(profileId, address, signature, message);
-  }
-  if (profile.chain === "solana") {
+    let addressType: string;
     try {
-      const publicKey = base58.decode(address);
-      const signatureBytes = base58.decode(signature);
-
-      return (
-        publicKey.length === 32 &&
-        signatureBytes.length === 64 &&
-        ed25519.verify(signatureBytes, textEncoder.encode(message), publicKey)
-      );
+      addressType = Address(bitcoinNetwork(profile.network)).decode(address).type;
     } catch {
       return false;
     }
+
+    return (
+      addressType === (profile.addressType === "native-segwit" ? "wpkh" : "tr") &&
+      verifyBitcoinMessage(address, signature, message, profile.network)
+    );
+  }
+  if (profile.chain === "solana") {
+    return verifySolanaMessage(address, signature, message);
   }
 
   if (!/^0x[0-9a-fA-F]{40}$/.test(address) || !/^0x[0-9a-fA-F]{130}$/.test(signature)) {

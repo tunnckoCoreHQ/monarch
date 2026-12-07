@@ -175,6 +175,7 @@ export const prerender = true;
 
   <script>
     import { FIRST_PARTY_DEVICE_CLIENT_ID, isRecord, responseError } from "../../utils";
+    import { isWalletProvider } from "../../better-auth/identity/subjects";
     import {
       authorizationRequest,
       canonicalScopeRequest,
@@ -585,7 +586,7 @@ export const prerender = true;
         throw new Error("The authorization server returned an invalid login request.");
       }
 
-      if (provider.id === "ethereum" || provider.id === "passkey") {
+      if (isWalletProvider(provider.id) || provider.id === "passkey") {
         const signOutResponse = await fetch("/api/auth/sign-out", {
           method: "POST",
           headers: { accept: "application/json", "content-type": "application/json" },

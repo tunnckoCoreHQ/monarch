@@ -1,0 +1,46 @@
+{
+  "name": "@tunnckocore/better-auth-siwx",
+  "version": "0.0.0",
+  "description": "Better Auth plugin for Sign in With X (CAIP-122) on EVM, Solana, and Bitcoin.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tunnckoCoreHQ/monarch.git",
+    "directory": "packages/better-auth-siwx"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      }
+    },
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsdown",
+    "check": "ultracite fix --type-aware --type-check",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@noble/curves": "catalog:crypto",
+    "@scure/base": "catalog:crypto",
+    "better-auth": "catalog:better-auth",
+    "tsdown": "catalog:",
+    "viem": "catalog:"
+  },
+  "peerDependencies": {
+    "better-auth": "^1.8.0-beta.11"
+  }
+}
