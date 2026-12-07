@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "45e3695e-a76e-41f2-aa1d-6fcdf62ae50f",
+  "id": "695adde1-efdf-489f-8f64-ba78f79761dc",
   "prevId": "ef17e32e-79bf-4778-9562-726ad4bfec8e",
   "tables": {
     "account": {
@@ -101,6 +101,11 @@
         }
       },
       "indexes": {
+        "account_providerId_accountId_uidx": {
+          "name": "account_providerId_accountId_uidx",
+          "columns": ["providerId", "accountId"],
+          "isUnique": true
+        },
         "account_userId_idx": {
           "name": "account_userId_idx",
           "columns": ["userId"],

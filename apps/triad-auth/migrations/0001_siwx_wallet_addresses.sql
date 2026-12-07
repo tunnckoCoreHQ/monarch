@@ -22,4 +22,5 @@ INSERT INTO `__new_walletAddress`("id", "userId", "address", "chainId", "created
 DROP TABLE `walletAddress`;--> statement-breakpoint
 ALTER TABLE `__new_walletAddress` RENAME TO `walletAddress`;--> statement-breakpoint
 PRAGMA foreign_keys=ON;--> statement-breakpoint
-CREATE INDEX `walletAddress_userId_idx` ON `walletAddress` (`userId`);
+CREATE INDEX `walletAddress_userId_idx` ON `walletAddress` (`userId`);--> statement-breakpoint
+CREATE UNIQUE INDEX `account_providerId_accountId_uidx` ON `account` (`providerId`,`accountId`);

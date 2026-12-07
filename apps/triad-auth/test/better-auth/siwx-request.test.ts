@@ -279,6 +279,21 @@ describe("Attached Wallets", () => {
     });
   });
 
+  it("lets the database refuse a second owner for one wallet", async () => {
+    const { auth } = await createAuth();
+    const google = await googleAccount(auth);
+    const context = await auth.$context;
+    const wallet = {
+      providerId: "eip155",
+      accountId: "0x0000000000000000000000000000000000000001",
+    };
+    await context.internalAdapter.createAccount({ userId: google.accountSub, ...wallet });
+
+    await expect(
+      context.internalAdapter.createAccount({ userId: google.accountSub, ...wallet }),
+    ).rejects.toThrow();
+  });
+
   it("refuses attachment to an EVM, Solana, or Bitcoin account", async () => {
     const { auth } = await createAuth();
     const walletSession = await signIn(auth, "evm", "evm", "1", 31);

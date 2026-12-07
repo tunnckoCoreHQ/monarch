@@ -125,7 +125,7 @@ export const prerender = true;
     import { base58 } from "@scure/base";
     import { SOCIAL_PROVIDERS, WALLET_PROVIDERS } from "../better-auth/identity/subjects";
 
-    type LinkedAccount = { providerId?: string; accountId?: string };
+    type LinkedAccount = { id?: string; providerId?: string; accountId?: string };
     type OAuthConsent = {
       clientId?: string;
       id?: string;
@@ -306,6 +306,7 @@ export const prerender = true;
         return {
           ...(typeof account.providerId === "string" ? { providerId: account.providerId } : {}),
           ...(typeof account.accountId === "string" ? { accountId: account.accountId } : {}),
+          ...(typeof account.id === "string" ? { id: account.id } : {}),
         };
       });
     }
@@ -372,7 +373,7 @@ export const prerender = true;
       logout.disabled = disabled;
       deleteAccountButton.disabled = disabled;
       addAccount.disabled = disabled;
-      walletActions.querySelectorAll<HTMLButtonElement>("button").forEach((button) => {
+      [...walletActions.querySelectorAll<HTMLButtonElement>("button"), ...walletList.querySelectorAll<HTMLButtonElement>("button")].forEach((button) => {
         button.disabled = disabled;
       });
       sessionsList.querySelectorAll<HTMLButtonElement>("button").forEach((button) => {
@@ -730,6 +731,27 @@ export const prerender = true;
       }
     }
 
+    async function removeWallet(accountId: string, button: HTMLButtonElement) {
+      setMutationControls(true);
+      error.hidden = true;
+      retry.hidden = true;
+      button.textContent = "REMOVING";
+
+      try {
+        const response = await fetch("/api/auth/unlink-account", {
+          method: "POST",
+          headers: { accept: "application/json", "content-type": "application/json" },
+          body: JSON.stringify({ accountId }),
+        });
+        await jsonResponse(response, "Triad could not remove this wallet.", decodeNothing);
+        await load();
+      } catch (reason) {
+        button.textContent = "RETRY REMOVE";
+        setMutationControls(false);
+        showError(reason, "The wallet could not be removed.");
+      }
+    }
+
     function renderAccountWallets(accounts: LinkedAccount[], walletAccount: boolean) {
       const wallets = accounts.filter(
         (account): account is LinkedAccount & { providerId: string; accountId: string } =>
@@ -750,6 +772,17 @@ export const prerender = true;
           const address = document.createElement("code");
           address.textContent = wallet.accountId;
           row.append(label, address);
+          if (!walletAccount && wallet.id) {
+            const accountId = wallet.id;
+            const remove = document.createElement("button");
+            remove.className = "button danger";
+            remove.type = "button";
+            remove.textContent = "REMOVE";
+            remove.addEventListener("click", () => {
+              void removeWallet(accountId, remove);
+            });
+            row.append(remove);
+          }
 
           return row;
         }),

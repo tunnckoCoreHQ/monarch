@@ -231,11 +231,18 @@ async function createWalletUser(
     },
     { method: "siwx" },
   );
-  await ctx.context.internalAdapter.createAccount({
-    userId: user.id,
-    providerId: signer.namespace,
-    accountId: signer.accountId,
-  });
+  try {
+    await ctx.context.internalAdapter.createAccount({
+      userId: user.id,
+      providerId: signer.namespace,
+      accountId: signer.accountId,
+    });
+  } catch {
+    await ctx.context.internalAdapter.deleteUser(user.id);
+    throw new APIError("CONFLICT", {
+      message: "This wallet signed in at the same time; try again",
+    });
+  }
   if (email !== undefined && ctx.context.options.emailVerification?.sendVerificationEmail) {
     await sendVerificationEmailFn(ctx, user);
   }
@@ -252,6 +259,10 @@ export const siwx = (options: SiwxOptions): BetterAuthPlugin => {
   return {
     id: "siwx",
     schema: {
+      account: {
+        fields: {},
+        indexes: [{ fields: ["providerId", "accountId"], unique: true }],
+      },
       walletAddress: {
         fields: {
           userId: {
@@ -347,11 +358,13 @@ export const siwx = (options: SiwxOptions): BetterAuthPlugin => {
             });
           }
           if (!account) {
-            await ctx.context.internalAdapter.createAccount({
-              userId,
-              providerId: signer.namespace,
-              accountId: signer.accountId,
-            });
+            await ctx.context.internalAdapter
+              .createAccount({ userId, providerId: signer.namespace, accountId: signer.accountId })
+              .catch(() => {
+                throw new APIError("BAD_REQUEST", {
+                  message: "This wallet belongs to another account",
+                });
+              });
           }
           await recordChain(ctx, userId, signer);
 

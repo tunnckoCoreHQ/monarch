@@ -71,7 +71,7 @@ export const prerender = true;
 
     const WALLET_NAMESPACES = new Set(["eip155", "solana", "bip122"]);
 
-    async function loadWallets() {
+    async function loadWallets(clientId: string) {
       const response = await fetch("/api/auth/list-accounts", { headers: { accept: "application/json" } });
       const accounts: unknown = await response.json();
       if (!response.ok || !Array.isArray(accounts)) {
@@ -95,6 +95,13 @@ export const prerender = true;
         }),
       );
       walletField.hidden = wallets.length < 2;
+      const endpoint = new URL("/api/auth/siwx/wallet-disclosure", location.origin);
+      endpoint.searchParams.set("client_id", clientId);
+      const shared = await fetch(endpoint, { headers: { accept: "application/json" } });
+      const body: unknown = await shared.json();
+      if (shared.ok && isRecord(body) && typeof body.address === "string") {
+        walletSelect.value = body.address;
+      }
     }
 
     async function shareWallet(clientId: string) {
@@ -169,7 +176,7 @@ export const prerender = true;
       document.querySelector(".app-glyph")!.textContent = clientDisplay.slice(0, 1).toUpperCase();
       renderDisclosures(disclosures, inspected.scopes);
       if (inspected.scopes.includes("wallet")) {
-        await loadWallets();
+        await loadWallets(inspected.clientId);
       }
       panel.setAttribute("aria-busy", "false");
       approve.disabled = false;
