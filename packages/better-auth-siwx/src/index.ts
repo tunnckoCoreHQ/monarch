@@ -103,12 +103,6 @@ function randomNonce(): string {
     .join("");
 }
 
-function isPast(time: string, now: number): boolean {
-  const parsed = Date.parse(time);
-
-  return Number.isNaN(parsed) || now >= parsed;
-}
-
 function createCacao(
   message: SiwxMessage,
   issuedAt: string,
@@ -163,11 +157,15 @@ async function verifySignedMessage(
   ) {
     unauthorized("SIWX message does not match the expected domain, chain, or address");
   }
+
   const now = Date.now();
-  if (parsed.expirationTime !== undefined && isPast(parsed.expirationTime, now)) {
+  const expiresAt =
+    parsed.expirationTime === undefined ? Infinity : Date.parse(parsed.expirationTime);
+  if (Number.isNaN(expiresAt) || now >= expiresAt) {
     unauthorized("SIWX message has expired");
   }
-  if (parsed.notBefore !== undefined && !isPast(parsed.notBefore, now)) {
+  const notBefore = parsed.notBefore === undefined ? -Infinity : Date.parse(parsed.notBefore);
+  if (Number.isNaN(notBefore) || now < notBefore) {
     unauthorized("SIWX message is not yet valid");
   }
 

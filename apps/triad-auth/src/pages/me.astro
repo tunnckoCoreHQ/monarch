@@ -372,6 +372,9 @@ export const prerender = true;
       logout.disabled = disabled;
       deleteAccountButton.disabled = disabled;
       addAccount.disabled = disabled;
+      walletActions.querySelectorAll<HTMLButtonElement>("button").forEach((button) => {
+        button.disabled = disabled;
+      });
       sessionsList.querySelectorAll<HTMLButtonElement>("button").forEach((button) => {
         button.disabled = disabled;
       });

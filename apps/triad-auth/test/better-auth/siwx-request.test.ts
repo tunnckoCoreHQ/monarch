@@ -1,4 +1,3 @@
-import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 
 import { createTriadAuth } from "../../src/better-auth/auth";
@@ -296,20 +295,27 @@ describe("Attached Wallets", () => {
     });
   });
 
-  it("refuses attachment without a fresh sign-in", async () => {
-    const { auth, database } = await createAuth();
+  it("removes only Attached Wallets, never the Identity Source account", async () => {
+    const { auth } = await createAuth();
     const google = await googleAccount(auth);
-    await database
-      .update(session)
-      .set({ createdAt: new Date(Date.now() - 10 * 60 * 1_000) })
-      .where(eq(session.token, google.token));
-
-    const response = await attach(auth, google.cookie, "evm", 41);
-
-    expect(response.status).toBe(400);
-    await expect(response.json()).resolves.toMatchObject({
-      message: "Sign in again before attaching a wallet",
+    expect((await attach(auth, google.cookie, "evm", 71)).status).toBe(200);
+    const context = await auth.$context;
+    await context.internalAdapter.createAccount({
+      userId: google.accountSub,
+      providerId: "google",
+      accountId: "google-subject",
     });
+    const accounts = await context.internalAdapter.findAccounts(google.accountSub);
+    const idOf = (providerId: string) =>
+      accounts.find((account) => account.providerId === providerId)?.id ?? "";
+    const unlink = (accountId: string) =>
+      auth.handler(siwxRequest("/unlink-account", JSON.stringify({ accountId }), google.cookie));
+
+    expect((await unlink(idOf("google"))).status).toBe(400);
+    expect((await unlink(idOf("eip155"))).status).toBe(200);
+    await expect(context.internalAdapter.findAccounts(google.accountSub)).resolves.toEqual([
+      expect.objectContaining({ providerId: "google" }),
+    ]);
   });
 
   it("refuses a Derived Wallet of the same account", async () => {

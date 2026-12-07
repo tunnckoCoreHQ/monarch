@@ -12,7 +12,7 @@ import {
   getSessionFromCtx,
   sessionMiddleware,
 } from "better-auth/api";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { isAddress, isHex, verifyMessage } from "viem";
 import * as z from "zod";
 
@@ -34,8 +34,6 @@ import {
   type WalletProvider,
 } from "./subjects";
 
-const WALLET_ATTACHMENT_FRESHNESS_MS = 5 * 60 * 1_000;
-
 const BITCOIN_NETWORKS = new Map<string, "mainnet" | "testnet">([
   ["bip122:000000000019d6689c085ae165831e93", "mainnet"],
   ["bip122:000000000933ea01ad0ee984209779ba", "testnet"],
@@ -56,6 +54,8 @@ const walletDisclosureSchema = {
     },
   },
 } satisfies NonNullable<BetterAuthPlugin["schema"]>;
+
+const WALLET_NAMESPACES: ChainNamespace[] = ["eip155", "solana", "bip122"];
 
 const WALLET_PROVIDER_BY_NAMESPACE = {
   eip155: "evm",
@@ -198,13 +198,6 @@ export function createWalletAuthentication(env: TriadEnv) {
             if (isWalletProvider(session.user.provider)) {
               rejectAttachment("EVM, Solana, and Bitcoin Identity Sources cannot attach wallets");
             }
-            const createdAt = new Date(session.session.createdAt).getTime();
-            if (
-              !Number.isFinite(createdAt) ||
-              Date.now() - createdAt > WALLET_ATTACHMENT_FRESHNESS_MS
-            ) {
-              rejectAttachment("Sign in again before attaching a wallet");
-            }
 
             const message =
               isRecord(ctx.body) && typeof ctx.body.message === "string"
@@ -223,12 +216,28 @@ export function createWalletAuthentication(env: TriadEnv) {
             }
           }),
         },
+        {
+          matcher: (context: HookEndpointContext) => context.path === "/unlink-account",
+          handler: createAuthMiddleware(async (ctx) => {
+            const session = await getSessionFromCtx(ctx);
+            if (!session) {
+              return;
+            }
+            const accountId = isRecord(ctx.body) ? ctx.body.accountId : undefined;
+            const accounts = await ctx.context.internalAdapter.findAccounts(session.user.id);
+            const providerId = accounts.find((account) => account.id === accountId)?.providerId;
+            if (
+              isWalletProvider(session.user.provider) ||
+              !WALLET_NAMESPACES.some((namespace) => namespace === providerId)
+            ) {
+              rejectAttachment("Only an Attached Wallet can be removed");
+            }
+          }),
+        },
       ],
     },
   };
 }
-
-const WALLET_NAMESPACES: ChainNamespace[] = ["eip155", "solana", "bip122"];
 
 export async function walletAccountAddresses(
   database: TriadDatabase,
@@ -258,6 +267,7 @@ export async function disclosedWallet(
       .where(
         and(eq(walletDisclosureTable.userId, userId), eq(walletDisclosureTable.clientId, clientId)),
       )
+      .orderBy(desc(walletDisclosureTable.createdAt))
       .get(),
   ]);
 

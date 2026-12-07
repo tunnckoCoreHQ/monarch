@@ -1,4 +1,5 @@
 import { eq } from "drizzle-orm";
+import { getAddress, isAddress } from "viem";
 
 import { base64UrlDecode, base64UrlEncode, isRecord, type PublicJwk } from "../../utils";
 import type { TriadDatabase } from "../database";
@@ -523,7 +524,9 @@ export function createProfileClaimResolver(options: ProfileClaimResolverOptions)
         throw new Error("Wallet claims require an identity database");
       }
 
-      return disclosedWallet(database, userId, clientId);
+      const wallet = await disclosedWallet(database, userId, clientId);
+
+      return wallet && isAddress(wallet) ? getAddress(wallet) : wallet;
     },
   };
 }
