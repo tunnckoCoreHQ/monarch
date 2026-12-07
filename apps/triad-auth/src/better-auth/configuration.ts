@@ -149,6 +149,7 @@ export function createTriadConfiguration(env: TriadEnv) {
         "/sign-in/social": { window: RATE_LIMIT_WINDOW_SECONDS, max: 10 },
         "/siwx/nonce": { window: RATE_LIMIT_WINDOW_SECONDS, max: 10 },
         "/siwx/verify": { window: RATE_LIMIT_WINDOW_SECONDS, max: 10 },
+        "/siwx/link": { window: RATE_LIMIT_WINDOW_SECONDS, max: 10 },
         "/passkey/generate-register-options": { window: RATE_LIMIT_WINDOW_SECONDS, max: 10 },
         "/passkey/verify-registration": { window: RATE_LIMIT_WINDOW_SECONDS, max: 10 },
         "/passkey/generate-authenticate-options": {

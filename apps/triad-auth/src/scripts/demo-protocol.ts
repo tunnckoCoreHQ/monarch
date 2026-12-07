@@ -122,14 +122,14 @@ const disclosureScopeOrder: readonly DisclosureScope[] = ["openid", ...profileSc
 export const DEVICE_CODE_GRANT_TYPE = "urn:ietf:params:oauth:grant-type:device_code";
 
 export const demoProviderCapabilities: readonly ProviderCapability[] = [
-  { id: "google", scopes: ["email", "name", "avatar"] },
-  { id: "github", scopes: ["email", "handle", "name", "avatar"] },
-  { id: "twitter", scopes: ["handle", "name", "avatar"] },
-  { id: "agentid", scopes: ["email", "handle", "name", "owner_name", "owner_email"] },
+  { id: "google", scopes: ["email", "name", "avatar", "wallet"] },
+  { id: "github", scopes: ["email", "handle", "name", "avatar", "wallet"] },
+  { id: "twitter", scopes: ["handle", "name", "avatar", "wallet"] },
+  { id: "agentid", scopes: ["email", "handle", "name", "owner_name", "owner_email", "wallet"] },
   { id: "evm", scopes: ["wallet", "chains", "chain_id"] },
   { id: "sol", scopes: ["wallet"] },
   { id: "btc", scopes: ["wallet"] },
-  { id: "passkey", scopes: ["handle", "cred", "pubkey", "cosekey"] },
+  { id: "passkey", scopes: ["handle", "cred", "pubkey", "cosekey", "wallet"] },
 ];
 
 async function json(response: Response): Promise<unknown> {

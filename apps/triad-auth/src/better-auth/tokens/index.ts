@@ -56,6 +56,7 @@ export interface TokenProfileClaimResolver {
     user: TokenIdentityUser,
     scopes: readonly OptionalDisclosureScope[],
   ): TokenProfileClaims | Promise<TokenProfileClaims>;
+  resolveWalletClaim?(userId: string, clientId: string): Promise<string | undefined>;
 }
 
 type OAuthResourceOptionName =
@@ -176,7 +177,8 @@ async function resolveScopedProfileClaims(
   scopes: readonly string[],
 ): Promise<TokenProfileClaims> {
   const requestedScopes = OPTIONAL_DISCLOSURE_SCOPES.filter(
-    (scope) => scope !== "chains" && scope !== "chain_id" && scopes.includes(scope),
+    (scope) =>
+      scope !== "chains" && scope !== "chain_id" && scope !== "wallet" && scopes.includes(scope),
   );
   if (requestedScopes.length === 0) {
     return {};
@@ -215,9 +217,27 @@ function userInfoClientId(input: OAuthUserInfoExtensionInput): string {
   return clientId;
 }
 
+async function resolveWalletClaim(
+  resolver: TokenProfileClaimResolver | undefined,
+  scopes: readonly string[],
+  userId: string | undefined,
+  clientId: string,
+): Promise<TokenProfileClaims> {
+  if (!scopes.includes("wallet") || !userId) {
+    return {};
+  }
+  if (!resolver?.resolveWalletClaim) {
+    throw new Error("The wallet scope requires a wallet claim resolver");
+  }
+  const wallet = await resolver.resolveWalletClaim(userId, clientId);
+
+  return wallet ? { wallet } : {};
+}
+
 function createIdentityClaimsExtension(
   identity: TokenIdentityResolver,
   sessionClaims: TokenSessionClaimResolver | undefined,
+  profileClaims: TokenProfileClaimResolver | undefined,
 ): OAuthProviderExtension {
   return {
     claims: {
@@ -236,6 +256,12 @@ function createIdentityClaimsExtension(
           input.sessionId,
           input.user?.id,
         )),
+        ...(await resolveWalletClaim(
+          profileClaims,
+          input.scopes,
+          input.user?.id,
+          input.client.clientId,
+        )),
       }),
       userInfo: async (input: OAuthUserInfoExtensionInput) => ({
         ...(await resolveTripleIdentityClaims(identity, input.user, userInfoClientId(input))),
@@ -244,6 +270,12 @@ function createIdentityClaimsExtension(
           input.scopes,
           typeof input.jwt.sid === "string" ? input.jwt.sid : undefined,
           input.user.id,
+        )),
+        ...(await resolveWalletClaim(
+          profileClaims,
+          input.scopes,
+          input.user.id,
+          userInfoClientId(input),
         )),
       }),
     },
@@ -268,7 +300,7 @@ export function createTokenComposition({
 }: TokenCompositionDependencies) {
   const resolveSubjectIdentifier: NonNullable<OAuthOptions["resolveSubjectIdentifier"]> = (input) =>
     identity.resolvePairwiseSubject(input.userId, input.clientId);
-  const claimsExtension = createIdentityClaimsExtension(identity, sessionClaims);
+  const claimsExtension = createIdentityClaimsExtension(identity, sessionClaims, profileClaims);
   const {
     resources,
     scopes: resourceScopes = [],

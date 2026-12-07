@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "5a1a74f8-4556-4293-8233-4f088bffda98",
+  "id": "45e3695e-a76e-41f2-aa1d-6fcdf62ae50f",
   "prevId": "ef17e32e-79bf-4778-9562-726ad4bfec8e",
   "tables": {
     "account": {
@@ -2006,6 +2006,67 @@
         "walletCapabilityRequest_userId_user_id_fk": {
           "name": "walletCapabilityRequest_userId_user_id_fk",
           "tableFrom": "walletCapabilityRequest",
+          "tableTo": "user",
+          "columnsFrom": ["userId"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "walletDisclosure": {
+      "name": "walletDisclosure",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "userId": {
+          "name": "userId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "clientId": {
+          "name": "clientId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "address": {
+          "name": "address",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "createdAt": {
+          "name": "createdAt",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "walletDisclosure_userId_idx": {
+          "name": "walletDisclosure_userId_idx",
+          "columns": ["userId"],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "walletDisclosure_userId_user_id_fk": {
+          "name": "walletDisclosure_userId_user_id_fk",
+          "tableFrom": "walletDisclosure",
           "tableTo": "user",
           "columnsFrom": ["userId"],
           "columnsTo": ["id"],

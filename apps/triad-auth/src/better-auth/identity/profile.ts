@@ -1,15 +1,16 @@
-import { asc, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 
 import { base64UrlDecode, base64UrlEncode, isRecord, type PublicJwk } from "../../utils";
 import type { TriadDatabase } from "../database";
 import type { OptionalDisclosureScope } from "../disclosures";
-import { passkey as passkeyTable, walletAddress } from "../drizzle-schema";
+import { passkey as passkeyTable } from "../drizzle-schema";
 import { openEncryptedData, sealEncryptedData, validateEncryptionSecrets } from "./encryption";
 import {
   isIdentityPasskey,
   storedPasskeyCoseKey,
   storedPasskeyPublicJwk,
 } from "./passkey-public-key";
+import { disclosedWallet } from "./siwx";
 import type { SocialProvider } from "./subjects";
 
 const SYNTHETIC_EMAIL_SUFFIX = "@identity.invalid";
@@ -427,18 +428,6 @@ async function resolveProfileClaims(
   return claims;
 }
 
-async function walletClaim(database: TriadDatabase, userId: string): Promise<string | undefined> {
-  const row = await database
-    .select({ address: walletAddress.address })
-    .from(walletAddress)
-    .where(eq(walletAddress.userId, userId))
-    .orderBy(asc(walletAddress.createdAt))
-    .get();
-  const address = row?.address;
-
-  return typeof address === "string" && address !== "" ? address : undefined;
-}
-
 async function passkeyClaims(
   database: TriadDatabase,
   user: ProfileIdentityUser,
@@ -492,40 +481,31 @@ export function createProfileClaimResolver(options: ProfileClaimResolverOptions)
         return {};
       }
 
-      const passkeyScopes: readonly OptionalDisclosureScope[] = ["cred", "pubkey", "cosekey"];
-      const databaseScopes: ReadonlySet<OptionalDisclosureScope> = new Set([
-        "wallet",
-        ...passkeyScopes,
+      const passkeyScopes: ReadonlySet<OptionalDisclosureScope> = new Set([
+        "cred",
+        "pubkey",
+        "cosekey",
       ]);
-      const requiresDatabaseClaims = scopes.some((scope) => databaseScopes.has(scope));
-      if (requiresDatabaseClaims && !database) {
+      const requiresPasskeyClaims = scopes.some((scope) => passkeyScopes.has(scope));
+      if (requiresPasskeyClaims && !database) {
         throw new Error("Credential claims require an identity database");
       }
-      const requiresPasskeyClaims = scopes.some((scope) => passkeyScopes.includes(scope));
       if (requiresPasskeyClaims && !identifierSecret) {
         throw new Error("Identity Passkey claims require the identifier secret");
       }
-      const walletPromise: Promise<string | undefined> =
-        scopes.includes("wallet") && database
-          ? walletClaim(database, user.id)
-          : Promise.resolve(undefined);
       let passkeyPromise: Promise<Pick<ProfileClaims, "cred" | "pubkey" | "cosekey">> =
         Promise.resolve({});
       if (requiresPasskeyClaims && database && identifierSecret) {
         passkeyPromise = passkeyClaims(database, user, identifierSecret);
       }
 
-      const [profile, wallet, passkey] = await Promise.all([
+      const [profile, passkey] = await Promise.all([
         typeof user.encryptedData === "string"
           ? openProfileEncryptedData(encryptionSecrets, user.id, user.encryptedData)
           : {},
-        walletPromise,
         passkeyPromise,
       ]);
       const claims = await resolveProfileClaims(profile, scopes);
-      if (wallet) {
-        claims.wallet = wallet;
-      }
       if (scopes.includes("cred") && passkey.cred) {
         claims.cred = passkey.cred;
       }
@@ -537,6 +517,13 @@ export function createProfileClaimResolver(options: ProfileClaimResolverOptions)
       }
 
       return claims;
+    },
+    resolveWalletClaim: async (userId: string, clientId: string) => {
+      if (!database) {
+        throw new Error("Wallet claims require an identity database");
+      }
+
+      return disclosedWallet(database, userId, clientId);
     },
   };
 }

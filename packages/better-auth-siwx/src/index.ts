@@ -1,9 +1,14 @@
-import type { BetterAuthPlugin, User } from "better-auth";
-import { APIError, createAuthEndpoint } from "better-auth/api";
+import type { BetterAuthPlugin, GenericEndpointContext, User } from "better-auth";
+import {
+  APIError,
+  createAuthEndpoint,
+  sendVerificationEmailFn,
+  sessionMiddleware,
+} from "better-auth/api";
 import { setSessionCookie } from "better-auth/cookies";
 import * as z from "zod";
 
-import { type ChainNamespace, parseSiwxMessage } from "./message";
+import { type ChainNamespace, parseSiwxMessage, type SiwxMessage } from "./message";
 
 export {
   CHAIN_NAMES,
@@ -25,7 +30,7 @@ export interface SiwxVerifyArgs extends SiwxSigner {
 }
 
 export interface SiwxChain {
-  verifyMessage: (args: SiwxVerifyArgs) => Promise<boolean>;
+  verifyMessage: (args: SiwxVerifyArgs) => Promise<string | false>;
 }
 
 export interface SiwxOptions {
@@ -33,7 +38,32 @@ export interface SiwxOptions {
   chains: Partial<Record<ChainNamespace, SiwxChain>>;
   getNonce?: () => Promise<string>;
   emailDomainName?: string;
+  email?: "none" | "optional" | "required";
+  link?: boolean;
   userData?: (signer: SiwxSigner) => Promise<Partial<User> & Record<string, unknown>>;
+}
+
+export interface Cacao {
+  h: { t: "caip122" };
+  p: {
+    domain: string;
+    iss: string;
+    aud: string;
+    version: string;
+    nonce: string;
+    iat: string;
+    nbf?: string;
+    exp?: string;
+    statement?: string;
+    requestId?: string;
+    resources?: string[];
+  };
+  s: { t: string; s: string };
+}
+
+interface VerifiedSigner extends SiwxSigner {
+  accountId: string;
+  cacao: Cacao;
 }
 
 const NONCE_PREFIX = "siwx:";
@@ -49,6 +79,7 @@ const ADDRESSES = {
   solana: /^[1-9A-HJ-NP-Za-km-z]{32,44}$/,
   bip122: /^[a-zA-Z0-9]{14,90}$/,
 } as const satisfies Record<ChainNamespace, RegExp>;
+const SIGNED_MESSAGE = z.object({ message: z.string().min(1), signature: z.string().min(1) });
 
 export function siwxAccountId(namespace: ChainNamespace, address: string): string {
   if (namespace === "eip155" || (namespace === "bip122" && /^(?:bc|tb|bcrt)1/i.test(address))) {
@@ -72,8 +103,155 @@ function randomNonce(): string {
     .join("");
 }
 
-export const siwx = (options: SiwxOptions) =>
-  ({
+function isPast(time: string, now: number): boolean {
+  const parsed = Date.parse(time);
+
+  return Number.isNaN(parsed) || now >= parsed;
+}
+
+function createCacao(
+  message: SiwxMessage,
+  issuedAt: string,
+  type: string,
+  signature: string,
+): Cacao {
+  return {
+    h: { t: "caip122" },
+    p: {
+      domain: message.domain,
+      iss: `did:pkh:${message.namespace}:${message.chainId}:${message.address}`,
+      aud: message.uri,
+      version: message.version,
+      nonce: message.nonce,
+      iat: issuedAt,
+      ...(message.notBefore === undefined ? {} : { nbf: message.notBefore }),
+      ...(message.expirationTime === undefined ? {} : { exp: message.expirationTime }),
+      ...(message.statement === undefined ? {} : { statement: message.statement }),
+      ...(message.requestId === undefined ? {} : { requestId: message.requestId }),
+      ...(message.resources === undefined ? {} : { resources: message.resources }),
+    },
+    s: { t: type, s: signature },
+  };
+}
+
+async function verifySignedMessage(
+  ctx: GenericEndpointContext,
+  options: SiwxOptions,
+  message: string,
+  signature: string,
+): Promise<VerifiedSigner> {
+  const parsed = parseSiwxMessage(message);
+  if (!parsed || !NONCE.test(parsed.nonce)) {
+    unauthorized("SIWX message is invalid");
+  }
+  if (
+    !(await ctx.context.internalAdapter.consumeVerificationValue(`${NONCE_PREFIX}${parsed.nonce}`))
+  ) {
+    unauthorized("SIWX nonce is invalid or expired");
+  }
+
+  const { namespace, address, issuedAt } = parsed;
+  const chain = options.chains[namespace];
+  if (
+    !chain ||
+    normalizeDomain(parsed.domain) !== normalizeDomain(options.domain) ||
+    parsed.version !== "1" ||
+    !ADDRESSES[namespace].test(address) ||
+    !CHAIN_REFERENCES[namespace].test(parsed.chainId) ||
+    issuedAt === undefined ||
+    Number.isNaN(Date.parse(issuedAt))
+  ) {
+    unauthorized("SIWX message does not match the expected domain, chain, or address");
+  }
+  const now = Date.now();
+  if (parsed.expirationTime !== undefined && isPast(parsed.expirationTime, now)) {
+    unauthorized("SIWX message has expired");
+  }
+  if (parsed.notBefore !== undefined && !isPast(parsed.notBefore, now)) {
+    unauthorized("SIWX message is not yet valid");
+  }
+
+  const chainId = `${namespace}:${parsed.chainId}`;
+  const signatureType = await chain
+    .verifyMessage({ namespace, address, chainId, message, signature })
+    .catch(() => false as const);
+  if (!signatureType) {
+    unauthorized("SIWX signature is invalid");
+  }
+
+  return {
+    namespace,
+    address,
+    chainId,
+    accountId: siwxAccountId(namespace, address),
+    cacao: createCacao(parsed, issuedAt, signatureType, signature),
+  };
+}
+
+async function recordChain(ctx: GenericEndpointContext, userId: string, signer: VerifiedSigner) {
+  const known = await ctx.context.adapter.findOne({
+    model: "walletAddress",
+    where: [
+      { field: "userId", value: userId },
+      { field: "address", value: signer.accountId },
+      { field: "chainId", value: signer.chainId },
+    ],
+  });
+  if (!known) {
+    await ctx.context.adapter.create({
+      model: "walletAddress",
+      data: { userId, address: signer.accountId, chainId: signer.chainId, createdAt: new Date() },
+    });
+  }
+}
+
+async function createWalletUser(
+  ctx: GenericEndpointContext,
+  options: SiwxOptions,
+  signer: VerifiedSigner,
+  email: string | undefined,
+): Promise<User> {
+  const mode = options.email ?? "none";
+  if (mode === "required" && email === undefined) {
+    throw new APIError("BAD_REQUEST", { message: "An email is required for a new wallet account" });
+  }
+  if (email !== undefined && (await ctx.context.internalAdapter.findUserByEmail(email))) {
+    throw new APIError("BAD_REQUEST", { message: "This email belongs to another account" });
+  }
+
+  const user = await ctx.context.internalAdapter.createUser(
+    {
+      name: signer.accountId,
+      email: email ?? `${signer.accountId}@${options.emailDomainName ?? "siwx.invalid"}`,
+      emailVerified: false,
+      image: "",
+      ...(await options.userData?.({
+        namespace: signer.namespace,
+        address: signer.address,
+        chainId: signer.chainId,
+      })),
+    },
+    { method: "siwx" },
+  );
+  await ctx.context.internalAdapter.createAccount({
+    userId: user.id,
+    providerId: signer.namespace,
+    accountId: signer.accountId,
+  });
+  if (email !== undefined && ctx.context.options.emailVerification?.sendVerificationEmail) {
+    await sendVerificationEmailFn(ctx, user);
+  }
+
+  return user;
+}
+
+export const siwx = (options: SiwxOptions) => {
+  const verifyBody =
+    (options.email ?? "none") === "none"
+      ? SIGNED_MESSAGE.strict()
+      : SIGNED_MESSAGE.extend({ email: z.email().toLowerCase().optional() }).strict();
+
+  return {
     id: "siwx",
     schema: {
       walletAddress: {
@@ -112,98 +290,24 @@ export const siwx = (options: SiwxOptions) =>
       ),
       verifySiwxMessage: createAuthEndpoint(
         "/siwx/verify",
-        {
-          method: "POST",
-          body: z.object({ message: z.string().min(1), signature: z.string().min(1) }).strict(),
-          requireRequest: true,
-        },
+        { method: "POST", body: verifyBody, requireRequest: true },
         async (ctx) => {
           const { message, signature } = ctx.body;
-          const parsed = parseSiwxMessage(message);
-          if (!parsed || !NONCE.test(parsed.nonce)) {
-            unauthorized("SIWX message is invalid");
-          }
-          if (
-            !(await ctx.context.internalAdapter.consumeVerificationValue(
-              `${NONCE_PREFIX}${parsed.nonce}`,
-            ))
-          ) {
-            unauthorized("SIWX nonce is invalid or expired");
-          }
-
-          const { namespace, address } = parsed;
-          const chain = options.chains[namespace];
-          if (
-            !chain ||
-            normalizeDomain(parsed.domain) !== normalizeDomain(options.domain) ||
-            parsed.version !== "1" ||
-            !ADDRESSES[namespace].test(address) ||
-            !CHAIN_REFERENCES[namespace].test(parsed.chainId)
-          ) {
-            unauthorized("SIWX message does not match the expected domain, chain, or address");
-          }
-          const now = Date.now();
-          if (parsed.expirationTime !== undefined) {
-            const expiresAt = Date.parse(parsed.expirationTime);
-            if (Number.isNaN(expiresAt) || now >= expiresAt) {
-              unauthorized("SIWX message has expired");
-            }
-          }
-          if (parsed.notBefore !== undefined) {
-            const notBefore = Date.parse(parsed.notBefore);
-            if (Number.isNaN(notBefore) || now < notBefore) {
-              unauthorized("SIWX message is not yet valid");
-            }
-          }
-
-          const chainId = `${namespace}:${parsed.chainId}`;
-          const signer = { namespace, address, chainId };
-          const verified = await chain
-            .verifyMessage({ ...signer, message, signature })
-            .catch(() => false);
-          if (!verified) {
-            unauthorized("SIWX signature is invalid");
-          }
-
-          const accountId = siwxAccountId(namespace, address);
+          const email: unknown = Reflect.get(ctx.body, "email");
+          const signer = await verifySignedMessage(ctx, options, message, signature);
           const account = await ctx.context.internalAdapter.findAccountByKey({
-            providerId: namespace,
-            accountId,
+            providerId: signer.namespace,
+            accountId: signer.accountId,
           });
-          let user = account
-            ? await ctx.context.internalAdapter.findUserById(account.userId)
-            : null;
-          if (!user) {
-            user = await ctx.context.internalAdapter.createUser(
-              {
-                name: accountId,
-                email: `${accountId}@${options.emailDomainName ?? "siwx.invalid"}`,
-                emailVerified: false,
-                image: "",
-                ...(await options.userData?.(signer)),
-              },
-              { method: "siwx" },
-            );
-            await ctx.context.internalAdapter.createAccount({
-              userId: user.id,
-              providerId: namespace,
-              accountId,
-            });
-          }
-
-          const knownChain = await ctx.context.adapter.findOne({
-            model: "walletAddress",
-            where: [
-              { field: "userId", value: user.id },
-              { field: "chainId", value: chainId },
-            ],
-          });
-          if (!knownChain) {
-            await ctx.context.adapter.create({
-              model: "walletAddress",
-              data: { userId: user.id, address, chainId, createdAt: new Date() },
-            });
-          }
+          const user =
+            (account && (await ctx.context.internalAdapter.findUserById(account.userId))) ||
+            (await createWalletUser(
+              ctx,
+              options,
+              signer,
+              typeof email === "string" ? email : undefined,
+            ));
+          await recordChain(ctx, user.id, signer);
 
           const session = await ctx.context.internalAdapter.createSession(user.id);
           if (!session) {
@@ -213,8 +317,52 @@ export const siwx = (options: SiwxOptions) =>
           }
           await setSessionCookie(ctx, { session, user });
 
-          return ctx.json({ token: session.token, user: { id: user.id, address, chainId } });
+          return ctx.json({
+            token: session.token,
+            user: { id: user.id, address: signer.address, chainId: signer.chainId },
+            cacao: signer.cacao,
+          });
+        },
+      ),
+      linkSiwxWallet: createAuthEndpoint(
+        "/siwx/link",
+        {
+          method: "POST",
+          body: SIGNED_MESSAGE.strict(),
+          use: [sessionMiddleware],
+          requireRequest: true,
+        },
+        async (ctx) => {
+          if (!options.link) {
+            throw new APIError("NOT_FOUND", { message: "Wallet linking is disabled" });
+          }
+          const { message, signature } = ctx.body;
+          const userId = ctx.context.session.user.id;
+          const signer = await verifySignedMessage(ctx, options, message, signature);
+          const account = await ctx.context.internalAdapter.findAccountByKey({
+            providerId: signer.namespace,
+            accountId: signer.accountId,
+          });
+          if (account && account.userId !== userId) {
+            throw new APIError("BAD_REQUEST", {
+              message: "This wallet belongs to another account",
+            });
+          }
+          if (!account) {
+            await ctx.context.internalAdapter.createAccount({
+              userId,
+              providerId: signer.namespace,
+              accountId: signer.accountId,
+            });
+          }
+          await recordChain(ctx, userId, signer);
+
+          return ctx.json({
+            user: { id: userId, address: signer.address, chainId: signer.chainId },
+            cacao: signer.cacao,
+          });
         },
       ),
     },
-  }) satisfies BetterAuthPlugin;
+  } satisfies BetterAuthPlugin;
+};

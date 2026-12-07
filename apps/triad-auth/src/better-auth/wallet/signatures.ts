@@ -314,33 +314,54 @@ function verifyBip137(bytes: Uint8Array, decoded: BitcoinAddress, message: strin
   return decoded.type === "sh" && equalBytes(p2sh(payment).hash, decoded.hash);
 }
 
+export type BitcoinSignatureType = "bip137" | "bip322-simple" | "bip322-full";
+
+const BITCOIN_VERIFIERS: Record<BitcoinSignatureType, BitcoinVerifier> = {
+  bip137: verifyBip137,
+  "bip322-simple": verifyBip322Simple,
+  "bip322-full": verifyBip322Full,
+};
+
+const BITCOIN_PREFIXES = new Map<string, BitcoinSignatureType>([
+  ["smp", "bip322-simple"],
+  ["ful", "bip322-full"],
+]);
+
+export function bitcoinSignatureType(
+  address: string,
+  signature: string,
+  message: string,
+  network: "mainnet" | "testnet",
+): BitcoinSignatureType | false {
+  const prefixed = BITCOIN_PREFIXES.get(signature.slice(0, 3));
+  const types: BitcoinSignatureType[] = prefixed
+    ? [prefixed]
+    : ["bip137", "bip322-simple", "bip322-full"];
+  try {
+    const decoded = Address(bitcoinNetwork(network)).decode(address);
+    const bytes = base64.decode(prefixed ? signature.slice(3) : signature);
+
+    return (
+      types.find((type) => {
+        try {
+          return BITCOIN_VERIFIERS[type](bytes, decoded, message);
+        } catch {
+          return false;
+        }
+      }) ?? false
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function verifyBitcoinMessage(
   address: string,
   signature: string,
   message: string,
   network: "mainnet" | "testnet",
 ): boolean {
-  const variant = signature.slice(0, 3);
-  const verifiers: BitcoinVerifier[] =
-    variant === "smp"
-      ? [verifyBip322Simple]
-      : variant === "ful"
-        ? [verifyBip322Full]
-        : [verifyBip137, verifyBip322Simple, verifyBip322Full];
-  try {
-    const decoded = Address(bitcoinNetwork(network)).decode(address);
-    const bytes = base64.decode(verifiers.length === 1 ? signature.slice(3) : signature);
-
-    return verifiers.some((verify) => {
-      try {
-        return verify(bytes, decoded, message);
-      } catch {
-        return false;
-      }
-    });
-  } catch {
-    return false;
-  }
+  return bitcoinSignatureType(address, signature, message, network) !== false;
 }
 
 export function verifySolanaMessage(address: string, signature: string, message: string): boolean {

@@ -38,7 +38,8 @@
     "better-auth": "catalog:better-auth",
     "drizzle-orm": "catalog:",
     "jose": "catalog:",
-    "viem": "catalog:"
+    "viem": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "catalog:types",

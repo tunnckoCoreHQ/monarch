@@ -86,14 +86,14 @@ describe("downstream disclosure scope policy", () => {
 
   it("defines truthful provider capabilities", () => {
     expect(PROVIDER_DISCLOSURE_SCOPES).toEqual({
-      google: ["email", "name", "avatar"],
-      github: ["email", "handle", "name", "avatar"],
-      twitter: ["handle", "name", "avatar"],
-      agentid: ["email", "handle", "name", "owner_name", "owner_email"],
+      google: ["email", "name", "avatar", "wallet"],
+      github: ["email", "handle", "name", "avatar", "wallet"],
+      twitter: ["handle", "name", "avatar", "wallet"],
+      agentid: ["email", "handle", "name", "owner_name", "owner_email", "wallet"],
       evm: ["wallet", "chains", "chain_id"],
       sol: ["wallet"],
       btc: ["wallet"],
-      passkey: ["handle", "cred", "pubkey", "cosekey"],
+      passkey: ["handle", "cred", "pubkey", "cosekey", "wallet"],
     });
     expect(() =>
       validateProviderDisclosureScopes("github", ["openid", "email", "handle", "name", "avatar"]),
