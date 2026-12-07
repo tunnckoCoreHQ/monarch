@@ -1,9 +1,12 @@
+import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 
 import { createTriadAuth } from "../../src/better-auth/auth";
 import { createTriadConfiguration } from "../../src/better-auth/configuration";
-import { session, user, walletAddress } from "../../src/better-auth/drizzle-schema";
+import { passkey, session, user, walletAddress } from "../../src/better-auth/drizzle-schema";
 import type { TriadEnv } from "../../src/better-auth/env";
+import { disclosedWallet } from "../../src/better-auth/identity/siwx";
+import { sealDerivedWalletAddresses } from "../../src/better-auth/wallet/addresses";
 import type { WalletProfileId } from "../../src/better-auth/wallet/profiles";
 import { signPrfWallet } from "../../src/better-auth/wallet/signatures";
 import { createTestDatabase } from "../database";
@@ -31,10 +34,14 @@ function createEnv(database: D1Database): TriadEnv {
   };
 }
 
-function siwxRequest(path: string, body: string): Request {
+function siwxRequest(path: string, body: string, cookie?: string): Request {
   return new Request(`https://auth.example.com/api/auth${path}`, {
     method: "POST",
-    headers: { origin: "https://auth.example.com", "content-type": "application/json" },
+    headers: {
+      origin: "https://auth.example.com",
+      "content-type": "application/json",
+      ...(cookie === undefined ? {} : { cookie }),
+    },
     body,
   });
 }
@@ -43,7 +50,7 @@ async function createAuth() {
   const { binding, database } = await createTestDatabase();
   const env = createEnv(binding);
 
-  return { auth: createTriadAuth(env, createTriadConfiguration(env)), database };
+  return { auth: createTriadAuth(env, createTriadConfiguration(env)), database, env };
 }
 
 type Auth = Awaited<ReturnType<typeof createAuth>>["auth"];
@@ -54,6 +61,7 @@ async function signIn(
   profileId: WalletProfileId,
   chainId: string,
   seed = 7,
+  { path = "/siwx/verify", cookie }: { path?: string; cookie?: string } = {},
 ): Promise<Response> {
   const root = () => new Uint8Array(32).fill(seed);
   const { address } = await signPrfWallet(root(), profileId, 0, "address");
@@ -73,7 +81,7 @@ async function signIn(
   ].join("\n");
   const { signature } = await signPrfWallet(root(), profileId, 0, message);
 
-  return auth.handler(siwxRequest("/siwx/verify", JSON.stringify({ message, signature })));
+  return auth.handler(siwxRequest(path, JSON.stringify({ message, signature }), cookie));
 }
 
 describe("SIWX requests", () => {
@@ -185,5 +193,186 @@ describe("SIWX requests", () => {
     );
 
     expect(response.status).toBe(401);
+  });
+});
+
+const SECRET = "test-secret-that-is-at-least-32-characters";
+const BITCOIN_MAINNET = "000000000019d6689c085ae165831e93";
+
+async function signedCookie(token: string): Promise<string> {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(SECRET),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(token));
+  const value = encodeURIComponent(
+    `${token}.${btoa(String.fromCharCode(...new Uint8Array(signature)))}`,
+  );
+
+  return `__Secure-better-auth.session_token=${value}`;
+}
+
+async function googleAccount(auth: Auth) {
+  const context = await auth.$context;
+  const accountSub = `acc_${"a".repeat(64)}`;
+  await context.internalAdapter.createUser(
+    {
+      name: accountSub,
+      email: `${accountSub}@identity.invalid`,
+      emailVerified: false,
+      provider: "google",
+      providerSub: `pid_google_${"a".repeat(64)}`,
+    },
+    { method: "google" },
+  );
+  const created = await context.internalAdapter.createSession(accountSub);
+
+  return { accountSub, token: created.token, cookie: await signedCookie(created.token) };
+}
+
+function attach(auth: Auth, cookie: string, profileId: WalletProfileId, seed: number) {
+  const [family, chainId]: [keyof typeof CHAIN_NAMES, string] =
+    profileId === "evm"
+      ? ["evm", "1"]
+      : profileId === "solana"
+        ? ["sol", "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"]
+        : ["btc", BITCOIN_MAINNET];
+
+  return signIn(auth, family, profileId, chainId, seed, { path: "/siwx/link", cookie });
+}
+
+async function walletAddressOf(profileId: WalletProfileId, seed: number): Promise<string> {
+  const { address } = await signPrfWallet(new Uint8Array(32).fill(seed), profileId, 0, "address");
+
+  return address;
+}
+
+describe("Attached Wallets", () => {
+  it("attaches EVM, Solana, and Bitcoin wallets to a Google account, and each signs in to it", async () => {
+    const { auth, database } = await createAuth();
+    const google = await googleAccount(auth);
+
+    expect((await attach(auth, google.cookie, "evm", 11)).status).toBe(200);
+    expect((await attach(auth, google.cookie, "solana", 12)).status).toBe(200);
+    expect((await attach(auth, google.cookie, "bitcoin-taproot-mainnet", 13)).status).toBe(200);
+
+    const signedIn = await signIn(auth, "sol", "solana", "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp", 12);
+    const body: { user: { id: string } } = await signedIn.json();
+    expect(body.user.id).toBe(google.accountSub);
+    await expect(
+      database.select({ id: user.id, provider: user.provider }).from(user),
+    ).resolves.toEqual([{ id: google.accountSub, provider: "google" }]);
+  });
+
+  it("refuses a wallet that has its own account or belongs to another account", async () => {
+    const { auth } = await createAuth();
+    expect((await signIn(auth, "evm", "evm", "1", 21)).status).toBe(200);
+    const google = await googleAccount(auth);
+
+    const response = await attach(auth, google.cookie, "evm", 21);
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({
+      message: "This wallet belongs to another account",
+    });
+  });
+
+  it("refuses attachment to an EVM, Solana, or Bitcoin account", async () => {
+    const { auth } = await createAuth();
+    const walletSession = await signIn(auth, "evm", "evm", "1", 31);
+    const cookie = walletSession.headers
+      .getSetCookie()
+      .map((value) => value.split(";", 1)[0])
+      .join("; ");
+
+    const response = await attach(auth, cookie, "solana", 32);
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({
+      message: "EVM, Solana, and Bitcoin Identity Sources cannot attach wallets",
+    });
+  });
+
+  it("refuses attachment without a fresh sign-in", async () => {
+    const { auth, database } = await createAuth();
+    const google = await googleAccount(auth);
+    await database
+      .update(session)
+      .set({ createdAt: new Date(Date.now() - 10 * 60 * 1_000) })
+      .where(eq(session.token, google.token));
+
+    const response = await attach(auth, google.cookie, "evm", 41);
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({
+      message: "Sign in again before attaching a wallet",
+    });
+  });
+
+  it("refuses a Derived Wallet of the same account", async () => {
+    const { auth, database, env } = await createAuth();
+    const google = await googleAccount(auth);
+    const derived = await walletAddressOf("evm", 51);
+    await database.insert(passkey).values({
+      id: "passkey-1",
+      publicKey: "public-key",
+      userId: google.accountSub,
+      credentialID: "credential-1",
+      counter: 0,
+      deviceType: "multiDevice",
+      backedUp: true,
+      walletCapable: true,
+      encryptedData: await sealDerivedWalletAddresses(
+        env.ENCRYPTION_SECRETS,
+        google.accountSub,
+        "passkey-1",
+        { capability: derived },
+      ),
+    });
+
+    const response = await attach(auth, google.cookie, "evm", 51);
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({
+      message: "A Derived Wallet cannot be attached",
+    });
+  });
+
+  it("shares the wallet the person picked for each app", async () => {
+    const { auth, database } = await createAuth();
+    const google = await googleAccount(auth);
+    expect((await attach(auth, google.cookie, "evm", 61)).status).toBe(200);
+    expect((await attach(auth, google.cookie, "solana", 62)).status).toBe(200);
+    const evm = (await walletAddressOf("evm", 61)).toLowerCase();
+    const solana = await walletAddressOf("solana", 62);
+    const pick = (clientId: string, address: string) =>
+      auth.handler(
+        siwxRequest(
+          "/siwx/wallet-disclosure",
+          JSON.stringify({ client_id: clientId, address }),
+          google.cookie,
+        ),
+      );
+    const shared = async (clientId: string) => {
+      const response = await auth.handler(
+        new Request(
+          `https://auth.example.com/api/auth/siwx/wallet-disclosure?client_id=${clientId}`,
+          { headers: { origin: "https://auth.example.com", cookie: google.cookie } },
+        ),
+      );
+      const body: { address: string | null } = await response.json();
+
+      return body.address;
+    };
+
+    await expect(shared("app-a")).resolves.toBe(evm);
+    expect((await pick("app-a", solana)).status).toBe(200);
+    await expect(shared("app-a")).resolves.toBe(solana);
+    await expect(shared("app-b")).resolves.toBe(evm);
+    await expect(disclosedWallet(database, google.accountSub, "app-a")).resolves.toBe(solana);
+    expect((await pick("app-a", "0x0000000000000000000000000000000000000001")).status).toBe(400);
   });
 });

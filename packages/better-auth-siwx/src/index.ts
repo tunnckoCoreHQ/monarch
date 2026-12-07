@@ -245,7 +245,7 @@ async function createWalletUser(
   return user;
 }
 
-export const siwx = (options: SiwxOptions) => {
+export const siwx = (options: SiwxOptions): BetterAuthPlugin => {
   const verifyBody =
     (options.email ?? "none") === "none"
       ? SIGNED_MESSAGE.strict()
@@ -364,5 +364,5 @@ export const siwx = (options: SiwxOptions) => {
         },
       ),
     },
-  } satisfies BetterAuthPlugin;
+  };
 };

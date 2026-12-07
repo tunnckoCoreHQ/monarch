@@ -46,7 +46,7 @@ const profileDisclosures: Record<string, Disclosure> = {
   wallet: {
     label: "WALLET",
     claim: "wallet",
-    description: "Share the wallet address used for this identity.",
+    description: "Share one wallet address of this account, chosen by you.",
   },
   chains: {
     label: "AUTHENTICATED EVM CHAINS",

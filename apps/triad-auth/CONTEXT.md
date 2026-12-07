@@ -68,6 +68,8 @@ Triad mediates authentication and selective identity disclosure between an Accou
 
 **Attached Passkey**: A Passkey added to a Triad Account whose Identity Source is a Social Provider or Passkey. It authenticates the same Triad Account and may establish Wallet Capability. _Avoid_: Identity Passkey, Wallet
 
+**Attached Wallet**: A wallet the Account Holder owns, added to a Triad Account whose Identity Source is a Social Provider or Passkey by signing a Sign in With X message during a fresh session. It signs in to the same Triad Account, and the account can share its address as the `wallet` claim. One wallet belongs to one Triad Account only, and a Derived Wallet cannot be attached. _Avoid_: Derived Wallet, linked account, Identity Source
+
 **Wallet Capability**: The persisted state established after an exact stored Passkey produces a user-verified assertion with PRF output and the resulting Derived Wallet signs the bound capability envelope. Wallet Capability filters which Passkeys Triad offers for Wallet Authorization; it never replaces proof during a Wallet Authorization Request. _Avoid_: Verified Passkey, PRF-capable registration, wallet candidate
 
 **Wallet Passkey**: An Identity Passkey or Attached Passkey with Wallet Capability. _Avoid_: Wallet, Identity Source, login Passkey

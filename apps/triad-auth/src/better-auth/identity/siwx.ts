@@ -140,6 +140,23 @@ export function createWalletAuthentication(env: TriadEnv) {
     },
     endpoints: {
       ...plugin.endpoints,
+      getDisclosedWallet: createAuthEndpoint(
+        "/siwx/wallet-disclosure",
+        {
+          method: "GET",
+          query: z.object({ client_id: z.string().min(1) }).strict(),
+          use: [sessionMiddleware],
+        },
+        async (ctx) =>
+          ctx.json({
+            address:
+              (await disclosedWallet(
+                triadDatabase(env.DB),
+                ctx.context.session.user.id,
+                ctx.query.client_id,
+              )) ?? null,
+          }),
+      ),
       selectDisclosedWallet: createAuthEndpoint(
         "/siwx/wallet-disclosure",
         {

@@ -252,6 +252,35 @@ describe("token composition", () => {
     expect(sessionClaims.resolveAuthenticationChains).toHaveBeenCalledWith("session-id", user.id);
   });
 
+  it("adds the wallet the person picked for this client to the ID token and UserInfo", async () => {
+    const profileClaims: TokenProfileClaimResolver = {
+      resolveProfileClaims: vi.fn(async () => ({})),
+      resolveWalletClaim: vi.fn(async () => "0xabc"),
+    };
+    const extension = claimsExtension(createComposition(createIdentityResolver(), profileClaims));
+    const userInfo: OAuthUserInfoExtensionInput = {
+      client: { clientId },
+      ctx: {} as OAuthUserInfoExtensionInput["ctx"],
+      jwt: { client_id: clientId, sub: user.id },
+      opts: {} as OAuthUserInfoExtensionInput["opts"],
+      requestedClaims: [],
+      scopes: ["openid", "wallet"],
+      user,
+    };
+
+    await expect(
+      extension.claims?.idToken?.(claimInput(["openid", "wallet"])),
+    ).resolves.toMatchObject({ wallet: "0xabc" });
+    await expect(extension.claims?.userInfo?.(userInfo)).resolves.toMatchObject({
+      wallet: "0xabc",
+    });
+    await expect(extension.claims?.idToken?.(claimInput(["openid"]))).resolves.not.toHaveProperty(
+      "wallet",
+    );
+    expect(profileClaims.resolveWalletClaim).toHaveBeenCalledWith(user.id, clientId);
+    expect(profileClaims.resolveProfileClaims).not.toHaveBeenCalled();
+  });
+
   it("loads the granted session chain for UserInfo from the access-token session", async () => {
     const sessionClaims: TokenSessionClaimResolver = {
       resolveAuthenticationChains: vi.fn(async () => ({ chainId: 1, chains: [1] })),
