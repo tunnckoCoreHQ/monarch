@@ -335,7 +335,7 @@ function agentidProfile(profile: unknown): CapturedProfile {
   }
 
   const displayName = nonEmptyString(profile.name);
-  if (displayName) {
+  if (displayName && displayName !== email?.split("@", 1)[0]) {
     captured.profileDisplayName = displayName;
   }
 

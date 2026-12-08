@@ -73,6 +73,7 @@ catalogs:
     badgen: 3.3.2
     blume: ^2.2.7
     emulate: 0.14.0
+    '@agentmail/agentid-better-auth': 0.1.1
   types:
     "@cloudflare/workers-types": 5.20260928.1
     "@types/bun": ^1.4.2

@@ -3,16 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createTriadAuth } from "../../src/better-auth/auth";
 import { createTriadConfiguration } from "../../src/better-auth/configuration";
-import { account, oauthClient, user } from "../../src/better-auth/drizzle-schema";
+import { account, user } from "../../src/better-auth/drizzle-schema";
 import type { TriadEnv } from "../../src/better-auth/env";
 import {
   accountSubject,
-  agentidOwnerDataMissing,
-  agentidOwnerScopes,
   createAgentIdAuthentication,
   openProfileEncryptedData,
   providerSubject,
-  sealProfileEncryptedData,
 } from "../../src/better-auth/identity";
 import { createTestDatabase } from "../database";
 
@@ -56,6 +53,9 @@ const AGENT_PROFILE = {
   name: "Research Agent",
   preferred_username: "agent_agentmail-to",
   owner_sub: "oW7xN2pQ4mT8vL1kR6sC9dF3gH5jB0aE2uY4zI6nP8A",
+  owner_name: "Agent Owner",
+  owner_email: "owner@example.com",
+  owner_email_verified: true,
 };
 
 const agentIdKeys = await generateKeyPair("ES256");
@@ -65,8 +65,8 @@ const agentIdJwks = {
   ],
 };
 
-function agentIdToken(nonce: string | null) {
-  return new SignJWT(nonce ? { nonce } : {})
+function agentIdToken() {
+  return new SignJWT({})
     .setProtectedHeader({ alg: "ES256", kid: "agentid-test" })
     .setIssuer("https://auth.agentid.com")
     .setAudience("agentid-client-id")
@@ -77,7 +77,7 @@ function agentIdToken(nonce: string | null) {
 }
 
 // AgentID's token, JWKS, and userinfo endpoints, as documented at https://www.agentid.com/docs.
-function agentIdServer(userinfo: () => Response, nonce: string | null) {
+function agentIdServer(userinfo: () => Response) {
   return vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input, init);
     if (request.url === "https://auth.agentid.com/v0/token") {
@@ -94,7 +94,7 @@ function agentIdServer(userinfo: () => Response, nonce: string | null) {
         access_token: "agentid-access-token",
         token_type: "Bearer",
         expires_in: 600,
-        id_token: await agentIdToken(nonce),
+        id_token: await agentIdToken(),
       });
     }
     if (request.url === "https://auth.agentid.com/v0/jwks.json") {
@@ -134,22 +134,8 @@ function stubAgentIdDiscovery() {
   );
 }
 
-const APP_CALLBACK = "https://app.example.com/callback";
-
 async function createTriad() {
   const { binding, database } = await createTestDatabase();
-  await database.insert(oauthClient).values({
-    id: "agent-app",
-    clientId: "agent-app",
-    redirectUris: JSON.stringify([APP_CALLBACK]),
-    scopes: JSON.stringify(["openid", "owner_name", "owner_email"]),
-    skipConsent: true,
-    tokenEndpointAuthMethod: "none",
-    grantTypes: JSON.stringify(["authorization_code"]),
-    responseTypes: JSON.stringify(["code"]),
-    createdAt: new Date(),
-    updatedAt: new Date(),
-  });
   const env = createEnv({ DB: binding });
 
   return { auth: createTriadAuth(env, createTriadConfiguration(env)), database, env };
@@ -157,33 +143,13 @@ async function createTriad() {
 
 type Triad = Awaited<ReturnType<typeof createTriad>>;
 
-// Asks Triad to authorize the app without a session and returns the signed
-// query that Triad hands to its account page.
-async function signedOAuthQuery(triad: Triad, scope: string) {
-  const query = new URLSearchParams({
-    response_type: "code",
-    client_id: "agent-app",
-    redirect_uri: APP_CALLBACK,
-    scope,
-    state: "app-state",
-    code_challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
-    code_challenge_method: "S256",
-  });
-  const response = await triad.auth.handler(
-    new Request(`${ORIGIN}/api/auth/oauth2/authorize?${query}`, { redirect: "manual" }),
-  );
-
-  return new URL(response.headers.get("location") ?? "", ORIGIN).search.slice(1);
-}
-
 // Starts an AgentID sign-in, then returns to Triad's callback with a code.
 async function signInThroughAgentId(
   triadInput?: Triad,
   {
     userinfo = () => Response.json(AGENT_PROFILE),
     iss = "https://auth.agentid.com",
-    oauthQuery,
-  }: { userinfo?: () => Response; iss?: string; oauthQuery?: string } = {},
+  }: { userinfo?: () => Response; iss?: string } = {},
 ) {
   const triad = triadInput ?? (await createTriad());
   const start = await triad.auth.handler(
@@ -192,14 +158,14 @@ async function signInThroughAgentId(
       headers: { "content-type": "application/json", origin: ORIGIN },
       body: JSON.stringify({
         provider: "agentid",
-        ...(oauthQuery ? { oauth_query: oauthQuery } : { callbackURL: `${ORIGIN}/me` }),
+        callbackURL: `${ORIGIN}/me`,
       }),
     }),
   );
   const { url } = await start.json<{ url: string }>();
   const authorization = new URL(url);
 
-  const server = agentIdServer(userinfo, authorization.searchParams.get("nonce"));
+  const server = agentIdServer(userinfo);
   vi.stubGlobal("fetch", server);
   const state = authorization.searchParams.get("state") ?? "";
   const callback = await triad.auth.handler(
@@ -222,15 +188,14 @@ afterEach(() => {
 });
 
 describe("AgentID Identity Source", () => {
-  it("registers AgentID through discovery only when both credentials are set", () => {
+  it("registers AgentID only when both credentials are set", () => {
     expect(createAgentIdAuthentication(createEnv()).options.config).toMatchObject([
       {
         providerId: "agentid",
         clientId: "agentid-client-id",
         clientSecret: "agentid-client-secret",
-        authentication: "basic",
         discoveryUrl: "https://auth.agentid.com/.well-known/openid-configuration",
-        scopes: ["openid", "email", "profile"],
+        scopes: ["openid", "email", "profile", "owner_profile", "owner_email"],
       },
     ]);
     expect(
@@ -249,7 +214,7 @@ describe("AgentID Identity Source", () => {
       response_type: "code",
       client_id: "agentid-client-id",
       redirect_uri: `${ORIGIN}/api/auth/callback/agentid`,
-      scope: "openid email profile",
+      scope: "openid email profile owner_profile owner_email",
       code_challenge_method: "S256",
     });
     expect(callback.status).toBe(302);
@@ -271,6 +236,7 @@ describe("AgentID Identity Source", () => {
       },
     ]);
     expect(JSON.stringify(users)).not.toContain("agent@agentmail.to");
+    expect(JSON.stringify(users)).not.toContain("owner@example.com");
     await expect(
       openProfileEncryptedData(env.ENCRYPTION_SECRETS, accountSub, String(users[0]?.encryptedData)),
     ).resolves.toEqual({
@@ -278,6 +244,9 @@ describe("AgentID Identity Source", () => {
       profileEmailVerified: true,
       profileHandle: "agent_agentmail-to",
       profileDisplayName: "Research Agent",
+      profileOwnerName: "Agent Owner",
+      profileOwnerEmail: "owner@example.com",
+      profileOwnerEmailVerified: true,
     });
     expect(accounts).toMatchObject([
       {
@@ -326,165 +295,42 @@ describe("AgentID Identity Source", () => {
     await expect(database.select().from(account)).resolves.toEqual([]);
   });
 
-  it("maps the Triad owner scopes to the AgentID owner scopes", () => {
-    expect(agentidOwnerScopes(["openid", "email", "owner_email", "owner_name"])).toEqual([
-      "owner_profile",
-      "owner_email",
-    ]);
-    expect(agentidOwnerScopes(["openid", "email", "handle"])).toEqual([]);
-  });
-
-  it("asks AgentID for owner scopes only when the app asks Triad for owner claims", async () => {
-    const triad = await createTriad();
-    const withOwner = await signInThroughAgentId(triad, {
-      oauthQuery: await signedOAuthQuery(triad, "openid owner_email"),
-    });
-    const withoutOwner = await signInThroughAgentId();
-
-    expect(withOwner.start.status).toBe(200);
-    expect(withOwner.authorization.searchParams.get("scope")?.split(" ").toSorted()).toEqual([
-      "email",
-      "openid",
-      "owner_email",
-      "profile",
-    ]);
-    expect(withoutOwner.authorization.searchParams.get("scope")).toBe("openid email profile");
-  });
-
-  it("adds owner data from a later sign-in to the existing encrypted profile", async () => {
-    const triad = await createTriad();
-    await signInThroughAgentId(triad);
-    const { callback } = await signInThroughAgentId(triad, {
-      userinfo: () =>
-        Response.json({
-          ...AGENT_PROFILE,
-          owner_name: "Agent Owner",
-          owner_email: "owner@example.com",
-          owner_email_verified: true,
-        }),
+  it("stores no display name when AgentID sends none", async () => {
+    const { name: _name, ...withoutName } = AGENT_PROFILE;
+    const { callback, database, env } = await signInThroughAgentId(undefined, {
+      userinfo: () => Response.json(withoutName),
     });
     const accountSub = await accountSubject(IDENTIFIER_SECRET, "agentid", AGENT_SUB);
-    const users = await triad.database.select().from(user);
+    const users = await database.select().from(user);
 
     expect(callback.status).toBe(302);
-    expect(users).toHaveLength(1);
-    expect(JSON.stringify(users)).not.toContain("owner@example.com");
+    expect(callback.headers.get("location")).toBe(`${ORIGIN}/me`);
     await expect(
-      openProfileEncryptedData(
-        triad.env.ENCRYPTION_SECRETS,
-        accountSub,
-        String(users[0]?.encryptedData),
-      ),
-    ).resolves.toEqual({
-      profileEmail: "agent@agentmail.to",
-      profileEmailVerified: true,
-      profileHandle: "agent_agentmail-to",
-      profileDisplayName: "Research Agent",
-      profileOwnerName: "Agent Owner",
-      profileOwnerEmail: "owner@example.com",
-      profileOwnerEmailVerified: true,
-    });
+      openProfileEncryptedData(env.ENCRYPTION_SECRETS, accountSub, String(users[0]?.encryptedData)),
+    ).resolves.not.toHaveProperty("profileDisplayName");
   });
 
-  it("drops the old owner email verification when a new owner email arrives without one", async () => {
+  it("signs in after the startup discovery fetch fails", async () => {
     const triad = await createTriad();
-    const signIn = (owner: Record<string, unknown>) =>
-      signInThroughAgentId(triad, {
-        userinfo: () => Response.json({ ...AGENT_PROFILE, ...owner }),
-      });
-    await signIn({});
-    await signIn({ owner_email: "old-owner@example.com", owner_email_verified: true });
-    await signIn({ owner_email: "new-owner@example.com" });
-    const accountSub = await accountSubject(IDENTIFIER_SECRET, "agentid", AGENT_SUB);
-    const users = await triad.database.select().from(user);
-    const profile = await openProfileEncryptedData(
-      triad.env.ENCRYPTION_SECRETS,
-      accountSub,
-      String(users[0]?.encryptedData),
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new TypeError("network error");
+      }),
     );
-
-    expect(profile.profileOwnerEmail).toBe("new-owner@example.com");
-    expect(profile).not.toHaveProperty("profileOwnerEmailVerified");
-  });
-
-  it("keeps the owner email verification when the same owner email arrives without one", async () => {
-    const triad = await createTriad();
-    const signIn = (owner: Record<string, unknown>) =>
-      signInThroughAgentId(triad, {
-        userinfo: () => Response.json({ ...AGENT_PROFILE, ...owner }),
-      });
-    await signIn({ owner_email: "owner@example.com", owner_email_verified: true });
-    await signIn({ owner_email: "owner@example.com" });
-    const accountSub = await accountSubject(IDENTIFIER_SECRET, "agentid", AGENT_SUB);
-    const users = await triad.database.select().from(user);
-    const profile = await openProfileEncryptedData(
-      triad.env.ENCRYPTION_SECRETS,
-      accountSub,
-      String(users[0]?.encryptedData),
+    const failed = await triad.auth.handler(
+      new Request(`${ORIGIN}/api/auth/sign-in/social`, {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: ORIGIN },
+        body: JSON.stringify({ provider: "agentid", callbackURL: `${ORIGIN}/me` }),
+      }),
     );
+    stubAgentIdDiscovery();
+    const { callback } = await signInThroughAgentId(triad);
 
-    expect(profile.profileOwnerEmail).toBe("owner@example.com");
-    expect(profile.profileOwnerEmailVerified).toBe(true);
-  });
-
-  it("sends an AgentID account back to sign in only when requested owner data is missing", async () => {
-    const env = createEnv();
-    const id = `acc_${"a".repeat(64)}`;
-    const withoutOwner = await sealProfileEncryptedData(env.ENCRYPTION_SECRETS, id, {
-      profileEmail: "agent@agentmail.to",
-    });
-    const withOwnerEmail = await sealProfileEncryptedData(env.ENCRYPTION_SECRETS, id, {
-      profileOwnerEmail: "owner@example.com",
-    });
-    const missing = (user: Record<string, unknown>, scopes: string[]) =>
-      agentidOwnerDataMissing(env, { id, provider: "agentid", ...user }, scopes);
-
-    await expect(missing({ encryptedData: withoutOwner }, ["openid", "owner_email"])).resolves.toBe(
-      true,
-    );
-    await expect(
-      missing({ encryptedData: withOwnerEmail }, ["openid", "owner_email"]),
-    ).resolves.toBe(false);
-    await expect(
-      missing({ encryptedData: withOwnerEmail }, ["openid", "owner_name"]),
-    ).resolves.toBe(true);
-    await expect(missing({ encryptedData: withoutOwner }, ["openid", "email"])).resolves.toBe(
-      false,
-    );
-    await expect(
-      missing({ provider: "google", encryptedData: withoutOwner }, ["openid", "owner_email"]),
-    ).resolves.toBe(false);
-  });
-
-  it("sends an AgentID session without owner data back to sign in before authorizing", async () => {
-    const triad = await createTriad();
-    const authorize = async (cookie: string) => {
-      const query = new URLSearchParams({
-        response_type: "code",
-        client_id: "agent-app",
-        redirect_uri: APP_CALLBACK,
-        scope: "openid owner_email",
-        state: "app-state",
-        code_challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
-        code_challenge_method: "S256",
-      });
-      const response = await triad.auth.handler(
-        new Request(`${ORIGIN}/api/auth/oauth2/authorize?${query}`, { headers: { cookie } }),
-      );
-
-      return new URL(response.headers.get("location") ?? "", ORIGIN);
-    };
-
-    const withoutOwner = await signInThroughAgentId(triad);
-    const redirected = await authorize(cookieHeader(withoutOwner.callback));
-    const withOwner = await signInThroughAgentId(triad, {
-      userinfo: () => Response.json({ ...AGENT_PROFILE, owner_email: "owner@example.com" }),
-    });
-    const authorized = await authorize(cookieHeader(withOwner.callback));
-
-    expect(`${redirected.origin}${redirected.pathname}`).toBe(`${ORIGIN}/me`);
-    expect(redirected.searchParams.get("client_id")).toBe("agent-app");
-    expect(`${authorized.origin}${authorized.pathname}`).toBe(APP_CALLBACK);
-    expect(authorized.searchParams.has("code")).toBe(true);
+    expect(failed.ok).toBe(false);
+    expect(callback.status).toBe(302);
+    expect(callback.headers.get("location")).toBe(`${ORIGIN}/me`);
+    await expect(triad.database.select().from(user)).resolves.toHaveLength(1);
   });
 });
