@@ -8,7 +8,7 @@ Triad mediates authentication and selective identity disclosure between an Accou
 
 **Triad Account**: An independent Triad identity anchored to one Identity Source. One Account Holder may control several Triad Accounts, but Triad does not link them. _Avoid_: User, profile, provider account
 
-**Identity Source**: The origin of a Triad Account: Google, GitHub, Twitter, AgentID, EVM, Solana, Bitcoin, or Passkey. _Avoid_: Provider when referring to all eight sources
+**Identity Source**: The origin of a Triad Account: Google, GitHub, Twitter, AgentID, EVM, Solana, Bitcoin, Passkey, or Key. _Avoid_: Provider when referring to all Identity Sources
 
 **Social Provider**: An external identity provider used as an Identity Source. Triad supports Google, GitHub, Twitter, and AgentID. AgentID signs in AI agents by their AgentMail inbox. _Avoid_: Identity Source
 
@@ -17,6 +17,18 @@ Triad mediates authentication and selective identity disclosure between an Accou
 **Solana Identity Source**: A Solana wallet that anchors a Triad Account through signatures. Its provider value is `sol` and its Source Subject prefix is `pid_sol_`. It cannot contain Passkeys or derive a PRF wallet. _Avoid_: Solana Wallet Profile
 
 **Bitcoin Identity Source**: A Bitcoin address that anchors a Triad Account through signatures. Each address type is a separate source. Its provider value is `btc` and its Source Subject prefix is `pid_btc_`. It cannot contain Passkeys or derive a PRF wallet. _Avoid_: Bitcoin Wallet Profile
+
+**Key Identity Source**: A key holder that anchors a Triad Account through its Key Event Log, with no wallet, browser, or person. Its Source Identifier is the digest of the Inception Event. Also known as "Keys Source Account".
+
+**Key Event Log**: The ordered, hash-linked list of an Inception Event and any Rotation Events or Deactivation Event for one Key Identity Source. Its last event names the current key until deactivation.
+
+**Inception Event**: The first event in a Key Event Log. It names the current key and commits to the digest of the next key. The current key signs it.
+
+**Rotation Event**: A later event in a Key Event Log. It reveals the committed next key, makes it the current key, and commits to a new next key. The revealed key signs it.
+
+**Deactivation Event**: The last event in a Key Event Log. It reveals the committed next key and commits to no new next key. The revealed key signs it. _Avoid_: Rotation Event
+
+**Deactivated Account**: A Triad Account from a Key Identity Source whose Key Event Log ends with a Deactivation Event. It has no sessions, cannot sign in, and accepts no more events. Its account identifier is never reused. Deactivation cannot be undone.
 
 **Source Identifier**: The immutable identifier supplied or proven by an Identity Source. It establishes continuity with that source. For a Passkey Identity Source, it is the SHA-256 digest of the Identity Passkey's canonical COSE public key. The canonical encoding includes the key type, algorithm, curve when applicable, and public-key components. It supports EC2, OKP, and RSA Passkeys. _Avoid_: Username, email
 

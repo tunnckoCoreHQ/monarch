@@ -1,3 +1,5 @@
+import type { AuthenticationProvider } from "../identity/subjects";
+
 export const OPTIONAL_DISCLOSURE_SCOPES = [
   "email",
   "handle",
@@ -16,15 +18,7 @@ export const DISCLOSURE_SCOPES = ["openid", ...OPTIONAL_DISCLOSURE_SCOPES] as co
 
 export type DisclosureScope = (typeof DISCLOSURE_SCOPES)[number];
 export type OptionalDisclosureScope = (typeof OPTIONAL_DISCLOSURE_SCOPES)[number];
-export type DisclosureProvider =
-  | "google"
-  | "github"
-  | "twitter"
-  | "agentid"
-  | "evm"
-  | "sol"
-  | "btc"
-  | "passkey";
+export type DisclosureProvider = AuthenticationProvider;
 
 export const DISCLOSURE_CLAIMS = {
   openid: ["pairwise_sub", "account_sub", "provider_sub"],
@@ -52,6 +46,7 @@ export const PROVIDER_DISCLOSURE_SCOPES = {
   evm: ["wallet", "chains", "chain_id"],
   sol: ["wallet"],
   btc: ["wallet"],
+  key: [],
   passkey: ["handle", "cred", "pubkey", "cosekey", "wallet"],
 } as const satisfies Record<DisclosureProvider, readonly OptionalDisclosureScope[]>;
 
@@ -161,6 +156,21 @@ export const PROVIDER_UPSTREAM_SCOPE_MAP = {
     owner_name: [],
     owner_email: [],
   },
+  key: {
+    openid: [],
+    email: [],
+    handle: [],
+    name: [],
+    avatar: [],
+    wallet: [],
+    chains: [],
+    chain_id: [],
+    cred: [],
+    pubkey: [],
+    cosekey: [],
+    owner_name: [],
+    owner_email: [],
+  },
   passkey: {
     openid: [],
     email: [],
@@ -203,14 +213,22 @@ export function claimsForDisclosureScopes(scopes: readonly DisclosureScope[]): D
   return scopes.flatMap((scope) => [...DISCLOSURE_CLAIMS[scope]]);
 }
 
+export function providerSupportsDisclosureScope(
+  provider: DisclosureProvider,
+  scope: string,
+): boolean {
+  return (
+    scope === "openid" ||
+    PROVIDER_DISCLOSURE_SCOPES[provider].some((supported) => supported === scope)
+  );
+}
+
 export function validateProviderDisclosureScopes(
   provider: DisclosureProvider,
   scopes: readonly DisclosureScope[],
 ): void {
-  const supported = new Set<DisclosureScope>(["openid", ...PROVIDER_DISCLOSURE_SCOPES[provider]]);
-
   for (const scope of scopes) {
-    if (!supported.has(scope)) {
+    if (!providerSupportsDisclosureScope(provider, scope)) {
       throw new Error(`${provider} does not support the ${scope} disclosure scope`);
     }
   }

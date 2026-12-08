@@ -123,7 +123,8 @@ export const prerender = true;
       passkeyWebAuthnUserId,
     } from "../better-auth/identity/passkey-username";
     import { base58 } from "@scure/base";
-    import { SOCIAL_PROVIDERS, WALLET_PROVIDERS } from "../better-auth/identity/subjects";
+    import { providerSupportsDisclosureScope } from "../better-auth/disclosures";
+    import { isAuthenticationProvider, SOCIAL_PROVIDERS, WALLET_PROVIDERS } from "../better-auth/identity/subjects";
 
     type LinkedAccount = { id?: string; providerId?: string; accountId?: string };
     type OAuthConsent = {
@@ -456,18 +457,8 @@ export const prerender = true;
         return false;
       }
 
-      const capabilities: Record<string, readonly string[]> = {
-        google: ["openid", "email", "name", "avatar", "wallet"],
-        github: ["openid", "email", "handle", "name", "avatar", "wallet"],
-        twitter: ["openid", "handle", "name", "avatar", "wallet"],
-        agentid: ["openid", "email", "handle", "name", "owner_name", "owner_email", "wallet"],
-        evm: ["openid", "wallet", "chains", "chain_id"],
-        sol: ["openid", "wallet"],
-        btc: ["openid", "wallet"],
-        passkey: ["openid", "handle", "cred", "pubkey", "cosekey", "wallet"],
-      };
-
-      return requestedScopes().every((scope) => capabilities[provider]?.includes(scope));
+      return isAuthenticationProvider(provider) &&
+        requestedScopes().every((scope) => providerSupportsDisclosureScope(provider, scope));
     }
 
     function resumeAuthorization() {

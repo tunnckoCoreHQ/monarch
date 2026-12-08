@@ -7,7 +7,17 @@ export type SocialProvider = (typeof SOCIAL_PROVIDERS)[number];
 export const WALLET_PROVIDERS = ["evm", "sol", "btc"] as const;
 
 export type WalletProvider = (typeof WALLET_PROVIDERS)[number];
-export type AuthenticationProvider = SocialProvider | WalletProvider | "passkey";
+const AUTHENTICATION_PROVIDERS = [
+  ...SOCIAL_PROVIDERS,
+  ...WALLET_PROVIDERS,
+  "passkey",
+  "key",
+] as const;
+export type AuthenticationProvider = (typeof AUTHENTICATION_PROVIDERS)[number];
+
+export function isAuthenticationProvider(value: unknown): value is AuthenticationProvider {
+  return AUTHENTICATION_PROVIDERS.some((provider) => provider === value);
+}
 
 export function isWalletProvider(value: unknown): value is WalletProvider {
   return WALLET_PROVIDERS.some((provider) => provider === value);

@@ -1,0 +1,45 @@
+{
+  "name": "@tunnckocore/better-auth-key-source",
+  "version": "0.0.0",
+  "description": "Better Auth plugin for key sign-in with precommitted rotation and deactivation.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tunnckoCoreHQ/monarch.git",
+    "directory": "packages/better-auth-key-source"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      }
+    },
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsdown",
+    "check": "ultracite fix --type-aware --type-check",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@better-auth/core": "catalog:better-auth",
+    "@scure/base": "catalog:crypto",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "better-auth": "catalog:better-auth",
+    "tsdown": "catalog:"
+  },
+  "peerDependencies": {
+    "better-auth": "^1.8.0-beta.11"
+  }
+}

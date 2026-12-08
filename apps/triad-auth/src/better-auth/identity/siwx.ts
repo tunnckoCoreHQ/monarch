@@ -195,6 +195,9 @@ export function createWalletAuthentication(env: TriadEnv) {
             if (!session) {
               return;
             }
+            if (session.user.provider === "key") {
+              rejectAttachment("Key Identity Sources cannot attach wallets");
+            }
             if (isWalletProvider(session.user.provider)) {
               rejectAttachment("EVM, Solana, and Bitcoin Identity Sources cannot attach wallets");
             }

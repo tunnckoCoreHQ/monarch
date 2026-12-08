@@ -23,7 +23,11 @@ export default defineConfig(({ mode }) => {
     worker: {
       name: target.name,
       compatibilityDate: "2026-07-09",
-      compatibilityFlags: ["nodejs_compat", "global_fetch_strictly_public"],
+      compatibilityFlags: [
+        "nodejs_compat",
+        "global_fetch_strictly_public",
+        "webcrypto_modern_algorithms",
+      ],
       entrypoint: "src/index.ts",
       domains: [host],
       workersDev: false,

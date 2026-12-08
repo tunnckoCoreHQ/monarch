@@ -44,6 +44,9 @@ function sessionProvider(session: Awaited<ReturnType<typeof getSessionFromCtx>>)
 
 function validateAttachmentProvider(session: Awaited<ReturnType<typeof getSessionFromCtx>>): void {
   const provider = sessionProvider(session);
+  if (provider === "key") {
+    rejectPasskey("Key Identity Sources cannot attach passkeys");
+  }
   if (isWalletProvider(provider)) {
     rejectPasskey("EVM, Solana, and Bitcoin Identity Sources cannot attach passkeys");
   }
