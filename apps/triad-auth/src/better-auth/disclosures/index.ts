@@ -213,14 +213,22 @@ export function claimsForDisclosureScopes(scopes: readonly DisclosureScope[]): D
   return scopes.flatMap((scope) => [...DISCLOSURE_CLAIMS[scope]]);
 }
 
+export function providerSupportsDisclosureScope(
+  provider: DisclosureProvider,
+  scope: string,
+): boolean {
+  return (
+    scope === "openid" ||
+    PROVIDER_DISCLOSURE_SCOPES[provider].some((supported) => supported === scope)
+  );
+}
+
 export function validateProviderDisclosureScopes(
   provider: DisclosureProvider,
   scopes: readonly DisclosureScope[],
 ): void {
-  const supported = new Set<DisclosureScope>(["openid", ...PROVIDER_DISCLOSURE_SCOPES[provider]]);
-
   for (const scope of scopes) {
-    if (!supported.has(scope)) {
+    if (!providerSupportsDisclosureScope(provider, scope)) {
       throw new Error(`${provider} does not support the ${scope} disclosure scope`);
     }
   }

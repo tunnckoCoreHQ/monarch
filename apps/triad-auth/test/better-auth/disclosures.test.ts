@@ -8,11 +8,17 @@ import {
   PROVIDER_UPSTREAM_SCOPE_MAP,
   canonicalDisclosureScopes,
   claimsForDisclosureScopes,
+  providerSupportsDisclosureScope,
   upstreamScopesForProvider,
   validateProviderDisclosureScopes,
 } from "../../src/better-auth/disclosures";
 
 describe("downstream disclosure scope policy", () => {
+  it("allows Key account selection for identity-only authorization", () => {
+    expect(providerSupportsDisclosureScope("key", "openid")).toBe(true);
+    expect(providerSupportsDisclosureScope("key", "wallet")).toBe(false);
+  });
+
   it("defines the exact canonical scope vocabulary and identity-only default", () => {
     expect(DISCLOSURE_SCOPES).toEqual([
       "openid",

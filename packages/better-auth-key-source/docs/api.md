@@ -35,8 +35,9 @@ POST `/key-source/event` with `accountId`, `event`, and `signature` to rotate or
 
 Set `domain` to the value clients must sign. Use `verifiers` to add verification for another key type such as Ed448 or secp256k1. Its callback receives the public JWK, canonical message bytes, and signature bytes. Each custom verifier must validate one canonical public JWK shape. Triad uses SHA-256 and compact low-S ECDSA for secp256k1. The optional `userData` callback maps the account identifier to app-specific user fields.
 
-Apply the plugin schema before enabling the endpoints. The database must enforce uniqueness of `user.keySourceId` and of `keyEvent(accountId, sequence)`. Keep event rows after deactivation. Use uncached database sessions and an adapter that can commit the event and end sessions in one transaction. Triad's D1 migration also ends sessions on the deactivation write and rejects session creation for a Deactivated Account.
+Apply the plugin schema before enabling the endpoints. The database must enforce uniqueness of `user.keySourceId` and of `keyEvent(accountId, sequence)`. Keep event rows after deactivation. Use uncached database sessions and an adapter that supports transactions and serializes writes to the same row. Sign-in and event changes acquire a write lock on the Inception Event row. Deactivation commits the event and session deletion together. Triad's D1 migration also ends sessions on the deactivation write and rejects session creation for a Deactivated Account.
 
 ## Changes Log
 
 - 2026-12-08. Added key sign-in, rotation, and deactivation.
+- 2026-12-08. Documented how sign-in and deactivation share a database lock.

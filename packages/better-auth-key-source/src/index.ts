@@ -1,6 +1,11 @@
 import { getCurrentAdapter, runWithTransaction } from "@better-auth/core/context";
 import { base64urlnopad, hex } from "@scure/base";
-import type { BetterAuthPlugin, GenericEndpointContext, User } from "better-auth";
+import type {
+  BetterAuthPlugin,
+  DBTransactionAdapter,
+  GenericEndpointContext,
+  User,
+} from "better-auth";
 import {
   APIError,
   createAuthEndpoint,
@@ -97,7 +102,8 @@ async function verifySignature(
 }
 
 async function findHead(ctx: GenericEndpointContext, accountId: KeyEventDigest) {
-  const [head] = await ctx.context.adapter.findMany<{ event: string; digest: string }>({
+  const adapter = await getCurrentAdapter(ctx.context.adapter);
+  const [head] = await adapter.findMany<{ event: string; digest: string }>({
     model: "keyEvent",
     where: [{ field: "accountId", value: accountId }],
     sortBy: { field: "sequence", direction: "desc" },
@@ -146,6 +152,26 @@ async function createOwner(
   }
 }
 
+function withKeySourceWrite<Result>(
+  ctx: GenericEndpointContext,
+  accountId: KeyEventDigest,
+  write: (adapter: DBTransactionAdapter) => Promise<Result>,
+) {
+  return runWithTransaction(ctx.context.adapter, async () => {
+    const adapter = await getCurrentAdapter(ctx.context.adapter);
+    await adapter.updateMany({
+      model: "keyEvent",
+      where: [
+        { field: "accountId", value: accountId },
+        { field: "sequence", value: 0 },
+      ],
+      update: { digest: accountId },
+    });
+
+    return write(adapter);
+  });
+}
+
 async function appendEvent(
   ctx: GenericEndpointContext,
   {
@@ -169,13 +195,16 @@ async function appendEvent(
     signature,
   };
   try {
-    await runWithTransaction(ctx.context.adapter, async () => {
-      const adapter = await getCurrentAdapter(ctx.context.adapter);
-      await adapter.create({ model: "keyEvent", data });
-      if (event.kind === "deactivation") {
-        await ctx.context.internalAdapter.deleteUserSessions(userId);
-      }
-    });
+    if (event.kind === "inception") {
+      await ctx.context.adapter.create({ model: "keyEvent", data });
+    } else {
+      await withKeySourceWrite(ctx, accountId, async (adapter) => {
+        await adapter.create({ model: "keyEvent", data });
+        if (event.kind === "deactivation") {
+          await ctx.context.internalAdapter.deleteUserSessions(userId);
+        }
+      });
+    }
   } catch (error) {
     const head = await findHead(ctx, accountId);
     if (!head || head.event.sequence < event.sequence) {
@@ -330,24 +359,31 @@ export const keySource = (options: KeySourceOptions): BetterAuthPlugin => ({
           unauthorized("The Key Identity Source has no account");
         }
 
-        const session = await ctx.context.internalAdapter
-          .createSession(owner.id)
-          .catch(async (error: unknown) => {
-            if ((await findHead(ctx, accountId))?.event.kind === "deactivation") {
-              unauthorized("The Key Identity Source is deactivated");
-            }
-            throw error;
-          });
-        if (!session) {
-          throw new APIError("INTERNAL_SERVER_ERROR", {
-            message: "Session could not be created",
-          });
-        }
-        const currentHead = await findHead(ctx, accountId);
-        if (!currentHead || currentHead.digest !== digest) {
-          await ctx.context.internalAdapter.deleteSession(session.token);
-          unauthorized("The Key Event Log has advanced");
-        }
+        const userId = owner.id;
+        const session = await withKeySourceWrite(ctx, accountId, async () => {
+          if ((await findHead(ctx, accountId))?.digest !== digest) {
+            unauthorized("The Key Event Log has advanced");
+          }
+          const created = await ctx.context.internalAdapter
+            .createSession(userId)
+            .catch(async (error: unknown) => {
+              if ((await findHead(ctx, accountId))?.event.kind === "deactivation") {
+                unauthorized("The Key Identity Source is deactivated");
+              }
+              throw error;
+            });
+          if (!created) {
+            throw new APIError("INTERNAL_SERVER_ERROR", {
+              message: "Session could not be created",
+            });
+          }
+          if ((await findHead(ctx, accountId))?.digest !== digest) {
+            await ctx.context.internalAdapter.deleteSession(created.token);
+            unauthorized("The Key Event Log has advanced");
+          }
+
+          return created;
+        });
 
         await setSessionCookie(ctx, { session, user: owner });
 
