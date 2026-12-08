@@ -1,6 +1,6 @@
 {
   "name": "@tunnckocore/better-auth-siwx",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Better Auth plugin for Sign in With X (CAIP-122) on EVM, Solana, and Bitcoin.",
   "license": "Apache-2.0",
   "repository": {
