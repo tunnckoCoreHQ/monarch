@@ -1,3 +1,5 @@
+import type { AuthenticationProvider } from "../identity/subjects";
+
 export const OPTIONAL_DISCLOSURE_SCOPES = [
   "email",
   "handle",
@@ -16,15 +18,7 @@ export const DISCLOSURE_SCOPES = ["openid", ...OPTIONAL_DISCLOSURE_SCOPES] as co
 
 export type DisclosureScope = (typeof DISCLOSURE_SCOPES)[number];
 export type OptionalDisclosureScope = (typeof OPTIONAL_DISCLOSURE_SCOPES)[number];
-export type DisclosureProvider =
-  | "google"
-  | "github"
-  | "twitter"
-  | "agentid"
-  | "evm"
-  | "sol"
-  | "btc"
-  | "passkey";
+export type DisclosureProvider = AuthenticationProvider;
 
 export const DISCLOSURE_CLAIMS = {
   openid: ["pairwise_sub", "account_sub", "provider_sub"],
@@ -52,6 +46,7 @@ export const PROVIDER_DISCLOSURE_SCOPES = {
   evm: ["wallet", "chains", "chain_id"],
   sol: ["wallet"],
   btc: ["wallet"],
+  key: [],
   passkey: ["handle", "cred", "pubkey", "cosekey", "wallet"],
 } as const satisfies Record<DisclosureProvider, readonly OptionalDisclosureScope[]>;
 
@@ -147,6 +142,21 @@ export const PROVIDER_UPSTREAM_SCOPE_MAP = {
     owner_email: [],
   },
   btc: {
+    openid: [],
+    email: [],
+    handle: [],
+    name: [],
+    avatar: [],
+    wallet: [],
+    chains: [],
+    chain_id: [],
+    cred: [],
+    pubkey: [],
+    cosekey: [],
+    owner_name: [],
+    owner_email: [],
+  },
+  key: {
     openid: [],
     email: [],
     handle: [],

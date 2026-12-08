@@ -93,6 +93,7 @@ describe("downstream disclosure scope policy", () => {
       evm: ["wallet", "chains", "chain_id"],
       sol: ["wallet"],
       btc: ["wallet"],
+      key: [],
       passkey: ["handle", "cred", "pubkey", "cosekey", "wallet"],
     });
     expect(() =>
@@ -210,6 +211,21 @@ describe("downstream disclosure scope policy", () => {
         owner_email: [],
       },
       btc: {
+        openid: [],
+        email: [],
+        handle: [],
+        name: [],
+        avatar: [],
+        wallet: [],
+        chains: [],
+        chain_id: [],
+        cred: [],
+        pubkey: [],
+        cosekey: [],
+        owner_name: [],
+        owner_email: [],
+      },
+      key: {
         openid: [],
         email: [],
         handle: [],

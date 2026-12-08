@@ -88,6 +88,7 @@ catalogs:
   better-auth:
     auth: 1.8.0-beta.11
     "@better-auth/cimd": 1.8.0-beta.11
+    "@better-auth/core": 1.8.0-beta.11
     "@better-auth/oauth-provider": 1.8.0-beta.11
     "@better-auth/passkey": 1.8.0-beta.11
     "better-auth": 1.8.0-beta.11

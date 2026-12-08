@@ -9,6 +9,9 @@ catalogs:
     '@better-auth/cimd':
       specifier: 1.8.0-beta.11
       version: 1.8.0-beta.11
+    '@better-auth/core':
+      specifier: 1.8.0-beta.11
+      version: 1.8.0-beta.11
     '@better-auth/oauth-provider':
       specifier: 1.8.0-beta.11
       version: 1.8.0-beta.11
@@ -344,6 +347,9 @@ importers:
       '@simplewebauthn/server':
         specifier: ^14.0.1
         version: 14.0.3
+      '@tunnckocore/better-auth-key-source':
+        specifier: workspace:*
+        version: link:../../packages/better-auth-key-source
       '@tunnckocore/better-auth-siwx':
         specifier: workspace:*
         version: link:../../packages/better-auth-siwx
@@ -457,6 +463,25 @@ importers:
   chrome-extensions/chatgpt-session-exporter: {}
 
   chrome-extensions/quick-snapshotter: {}
+
+  packages/better-auth-key-source:
+    dependencies:
+      '@better-auth/core':
+        specifier: catalog:better-auth
+        version: 1.8.0-beta.11(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(better-call@1.4.6(zod@4.6.5))(jose@6.2.12)(kysely@0.29.6)(nanostores@1.5.4)
+      '@scure/base':
+        specifier: catalog:crypto
+        version: 2.4.0
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.5
+    devDependencies:
+      better-auth:
+        specifier: catalog:better-auth
+        version: 1.8.0-beta.11(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@cloudflare/workers-types@5.20260928.1)(bun-types@1.4.2)(kysely@0.29.6))(react-dom@19.3.1(react@19.3.0))(react@19.3.0)(vitest@5.1.2)
+      tsdown:
+        specifier: 'catalog:'
+        version: 0.23.0(@volar/typescript@2.4.31(typescript@7.0.2))(tsx@4.23.15)(typescript@7.0.2)
 
   packages/better-auth-siwx:
     dependencies:

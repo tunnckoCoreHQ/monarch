@@ -1,5 +1,6 @@
 export { createAgentIdAuthentication, createIdentityConfiguration } from "./configuration";
 export { openEncryptedData, sealEncryptedData, validateEncryptionSecrets } from "./encryption";
+export { createKeySourceAuthentication } from "./key-source";
 export { createPasskeyAuthentication } from "./passkey";
 export {
   accountSubjectWebAuthnUserId,
@@ -30,6 +31,7 @@ export {
 export {
   accountSubject,
   type AuthenticationProvider,
+  isAuthenticationProvider,
   isWalletProvider,
   isSocialProvider,
   pairwiseSubject,

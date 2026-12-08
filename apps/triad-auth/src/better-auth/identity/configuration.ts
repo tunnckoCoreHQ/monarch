@@ -13,6 +13,7 @@ import { captureProviderProfile, sealProfileEncryptedData, type CapturedProfile 
 import {
   accountSubject,
   type AuthenticationProvider,
+  isAuthenticationProvider,
   type SocialProvider,
   providerSubject,
 } from "./subjects";
@@ -20,17 +21,6 @@ import {
 const ACCOUNT_SUB_PATTERN = /^acc_[0-9a-f]{64}$/;
 const OIDC_SUB_PATTERN = /^[\x21-\x7e]{1,255}$/;
 const DECIMAL_ID_PATTERN = /^[1-9][0-9]*$/;
-const IDENTITY_PROVIDERS: AuthenticationProvider[] = [
-  "google",
-  "github",
-  "twitter",
-  "agentid",
-  "evm",
-  "sol",
-  "btc",
-  "passkey",
-];
-
 interface PendingIdentityUser {
   name: string;
   provider: AuthenticationProvider;
@@ -116,6 +106,7 @@ function sanitizedUserData(user: Record<string, unknown>): Record<string, unknow
     image: "",
     provider: user.provider,
     providerSub: user.providerSub,
+    keySourceId: user.provider === "key" ? user.keySourceId : undefined,
     encryptedData: user.encryptedData,
   };
 }
@@ -127,8 +118,7 @@ function assertProviderIdentity(
   if (
     typeof user.name !== "string" ||
     !ACCOUNT_SUB_PATTERN.test(user.name) ||
-    typeof provider !== "string" ||
-    !IDENTITY_PROVIDERS.some((supported) => supported === provider) ||
+    !isAuthenticationProvider(provider) ||
     typeof user.providerSub !== "string" ||
     !new RegExp(`^pid_${provider}_[0-9a-f]{64}$`).test(user.providerSub)
   ) {
@@ -315,6 +305,7 @@ export function createIdentityConfiguration(env: TriadEnv) {
             if (
               "provider" in user ||
               "providerSub" in user ||
+              "keySourceId" in user ||
               "email" in user ||
               "name" in user ||
               "image" in user ||

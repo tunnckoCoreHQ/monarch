@@ -15,6 +15,7 @@ export const user = sqliteTable("user", {
     .$onUpdate(() => /* @__PURE__ */ new Date())
     .notNull(),
   provider: text("provider").notNull(),
+  keySourceId: text("keySourceId").unique(),
   providerSub: text("providerSub").notNull().unique(),
   encryptedData: text("encryptedData"),
 });
@@ -144,6 +145,19 @@ export const walletDisclosure = sqliteTable(
     createdAt: integer("createdAt", { mode: "timestamp_ms" }).notNull(),
   },
   (table) => [index("walletDisclosure_userId_idx").on(table.userId)],
+);
+
+export const keyEvent = sqliteTable(
+  "keyEvent",
+  {
+    id: text("id").primaryKey(),
+    accountId: text("accountId").notNull(),
+    sequence: integer("sequence").notNull(),
+    event: text("event").notNull(),
+    digest: text("digest").notNull(),
+    signature: text("signature").notNull(),
+  },
+  (table) => [uniqueIndex("keyEvent_accountId_sequence_uidx").on(table.accountId, table.sequence)],
 );
 
 export const passkey = sqliteTable(

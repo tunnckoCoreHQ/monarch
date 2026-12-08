@@ -92,8 +92,12 @@ const productionDatabaseId = "40220009-d502-4afd-ab7b-54495016720f";
 const nightlyDatabaseId = "c4c8e874-a463-4c22-8389-8911627c055d";
 
 describe("Better Auth schema tooling", () => {
-  it("starts from one Drizzle migration with the full schema, then the SIWX wallet table", () => {
-    expect(migrationFiles).toEqual(["0000_initial.sql", "0001_siwx_wallet_addresses.sql"]);
+  it("applies the initial, SIWX wallet, and Key Identity Source migrations", () => {
+    expect(migrationFiles).toEqual([
+      "0000_initial.sql",
+      "0001_siwx_wallet_addresses.sql",
+      "0002_key_source.sql",
+    ]);
     expect(initialMigration).toContain("CREATE TABLE `user`");
     expect(initialMigration).toContain("`encryptedData` text");
     expect(initialMigration).toContain("`providerSub` text NOT NULL");
@@ -138,7 +142,11 @@ describe("Better Auth schema tooling", () => {
         runWorkerFirst: false,
       });
       expect(worker?.compatibilityDate).toBe("2026-07-09");
-      expect(worker?.compatibilityFlags).toEqual(["nodejs_compat", "global_fetch_strictly_public"]);
+      expect(worker?.compatibilityFlags).toEqual([
+        "nodejs_compat",
+        "global_fetch_strictly_public",
+        "webcrypto_modern_algorithms",
+      ]);
     }
   });
 

@@ -74,6 +74,7 @@ describe("Triad Better Auth integration configuration", () => {
       "triad-public-dcr-guard",
       "device-authorization",
       "siwx",
+      "key-source",
       "generic-oauth",
       "passkey",
       "wallet-broker",

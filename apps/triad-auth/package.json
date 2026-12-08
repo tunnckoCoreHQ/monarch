@@ -33,6 +33,7 @@
     "@scure/btc-signer": "catalog:crypto",
     "@simplewebauthn/browser": "^14.0.0",
     "@simplewebauthn/server": "^14.0.1",
+    "@tunnckocore/better-auth-key-source": "workspace:*",
     "@tunnckocore/better-auth-siwx": "workspace:*",
     "astro": "catalog:",
     "auth": "catalog:better-auth",
