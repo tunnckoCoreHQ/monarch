@@ -37,30 +37,15 @@ Fill `.env` with local values. `AUTH_ORIGIN` must match the local URL, or every 
    ```
 
 4. Open a pull request into `master`. The RWX `ci` run checks and tests the affected packages. Nothing deploys from a pull request. Enable auto-merge with `gh pr merge --auto --squash`; GitHub merges once the required checks pass, one approval is in, and review threads are resolved.
-5. Squash-merge. `deploy-nightly` runs after `ci` succeeds on `master`: it applies pending migrations to the nightly database, then builds and deploys the Worker.
-
-## Releasing to production
-
-Confirm nightly is healthy at `https://nightly.triad-auth.wgw.lol`, then:
-
-```sh
-pnpm run promote
-```
-
-This dispatches `monarch-deploy-prod` on RWX for this app on `master`. It applies pending migrations to the production database, then builds the `master` head and deploys the `triad-auth` Worker. `pnpm run apps:deploy:prod` from the repository root does the same for every app with a `deploy:prod` script.
+5. Squash-merge. Triad deploys from [`tunnckoCoreHQ/triad-auth`](https://github.com/tunnckoCoreHQ/triad-auth), so a merge here deploys nothing.
 
 Every page footer shows a `BUILD <sha>` link with the commit the running Worker was built from.
 
-## Build and deploy scripts
+## Build scripts
 
-| Script | What it does |
-| --- | --- |
+| Script           | What it does                                                 |
+| ---------------- | ------------------------------------------------------------ |
 | `pnpm run build` | `cf build`: bundles `src/index.ts` and prerenders every page |
-| `pnpm run deploy:nightly` | `cf d1 migrations apply` on the nightly database, then `cf deploy --mode nightly` |
-| `pnpm run deploy:prod` | `cf d1 migrations apply` on the production database, then `cf deploy` |
-| `pnpm run promote` | dispatches `monarch-deploy-prod` for `triad-auth` |
-
-`cf d1 migrations apply` applies the pending files in `migrations/` to the D1 database, then `cf deploy` builds the Worker and its static assets and uploads them. RWX runs the deploy scripts. Do not run them by hand unless asked.
 
 ## Secrets
 

@@ -150,20 +150,14 @@ describe("Better Auth schema tooling", () => {
     }
   });
 
-  it("exposes generated schema, migration, and deployment commands", () => {
+  it("generates the schema here and leaves deployment to the new repository", () => {
     expect(packageJson.scripts["db:generate"]).toMatch(
       /^pnpm exec auth generate --config src\/better-auth\/schema\.ts --output src\/better-auth\/drizzle-schema\.ts --yes && sed .+ src\/better-auth\/drizzle-schema\.ts && pnpm exec drizzle-kit generate$/,
     );
     expect(packageJson.scripts.build).toBe("pnpm exec cf build");
-    expect(packageJson.scripts["deploy:nightly"]).toBe(
-      `pnpm exec cf d1 migrations apply ${nightlyDatabaseId} && pnpm exec cf deploy --mode nightly`,
-    );
-    expect(packageJson.scripts["deploy:prod"]).toBe(
-      `pnpm exec cf d1 migrations apply ${productionDatabaseId} && pnpm exec cf deploy --mode production`,
-    );
-    expect(packageJson.scripts.promote).toBe(
-      "rwx dispatch monarch-deploy-prod --ref master --param app=triad-auth --wait",
-    );
+    for (const script of ["deploy:nightly", "deploy:prod", "promote"]) {
+      expect(packageJson.scripts[script]).toBeUndefined();
+    }
     expect(packageJson.scripts.deploy).toBeUndefined();
     expect(packageJson.scripts["deploy:staging"]).toBeUndefined();
     expect(packageJson.scripts.test).toBe("vitest run");
