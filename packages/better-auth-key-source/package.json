@@ -1,6 +1,6 @@
 {
   "name": "@tunnckocore/better-auth-key-source",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Better Auth plugin for key sign-in with precommitted rotation and deactivation.",
   "license": "Apache-2.0",
   "repository": {
